@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, 'ci/android-cloud-smoke-20261211']
   workflow_dispatch:
 
 permissions:
@@ -31,13 +31,13 @@ jobs:
       - name: Run unit tests, compile instrumentation tests, and run lint
         run: bash scripts/android-linux.sh verify
       - name: Build debug APK
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/ci/android-cloud-smoke-20261211'
         run: |
           bash scripts/android-linux.sh debug-apk
           cd app/build/outputs/apk/debug
           sha256sum app-debug.apk > app-debug.apk.sha256
       - name: Upload debug APK
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/ci/android-cloud-smoke-20261211'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: pocket-favorites-debug-${{ github.sha }}
