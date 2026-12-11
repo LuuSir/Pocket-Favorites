@@ -23,7 +23,7 @@ Android Studio 打开项目根目录，使用自带 JBR 与 Android SDK 37；已
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug --offline --console=plain
 ```
 
-Debug APK 输出到 `app/build/outputs/apk/debug/app-debug.apk`。签名 Release、真机数据核对和发布步骤见 [发布流程](workflows/release.md)。
+Debug APK 输出到 `app/build/outputs/apk/debug/app-debug.apk`。Linux、Codex Cloud 和 GitHub Actions 的构建与测试见 [Android CI 指南](workflows/android-ci.md)。签名 Release、真机数据核对和发布步骤见 [发布流程](workflows/release.md)。
 
 从 [reports/README.md](reports/README.md) 查看完整功能速查和文档索引：
 
