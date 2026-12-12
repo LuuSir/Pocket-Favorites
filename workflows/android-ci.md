@@ -31,5 +31,5 @@ bash scripts/android-linux.sh debug-apk
 ## GitHub Actions
 
 - 目标为 `main` 的 Pull Request 和推送到 `main` 的提交都会运行 `verify`。
-- 工作流进入默认分支后，在 **Actions → Android CI → Run workflow** 手动启动。检查通过后，从该次运行的 **Artifacts** 下载 APK 和 SHA-256 文件，保留期为 7 天。
+- 工作流进入默认分支后，在 **Actions → Android CI → Run workflow** 手动启动。运行器会重新下载产物，并用随包的 SHA-256 文件校验 APK。校验通过后，从该次运行的 **Artifacts** 下载 APK 和 SHA-256 文件，保留期为 7 天。
 - 测试 APK 由运行器生成的 Android 调试密钥签名。用测试环境安装。正式签名、保留数据升级及发布另走 [发布流程](release.md)。
