@@ -32,7 +32,7 @@ Open the repository root in Android Studio with Android SDK 37 and the bundled J
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug --offline --console=plain
 ```
 
-The Debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`. See the [release workflow](workflows/release.md) for signed builds, device data checks, and publishing.
+The Debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`. See the [Android CI guide](workflows/android-ci.md) for Linux, Codex Cloud, and GitHub Actions. See the [release workflow](workflows/release.md) for signed builds, device data checks, and publishing.
 
 - [Documentation index](reports/README.md)
 - [Architecture and entry points](files.md)

@@ -1,11 +1,5 @@
 pluginManagement {
     repositories {
-        // 优先级：国内镜像 > 官方源（解决下载慢/失败问题）
-        maven(url = "https://maven.aliyun.com/repository/google/")
-        maven(url = "https://maven.aliyun.com/repository/gradle-plugin/")
-        maven(url = "https://maven.aliyun.com/repository/public/")
-        maven(url = "https://maven.aliyun.com/repository/jcenter/")
-        maven(url = "https://repo.huaweicloud.com/repository/maven/")
         google {
             content {
                 includeGroupByRegex("com\\.android.*")
@@ -15,6 +9,12 @@ pluginManagement {
         }
         mavenCentral()
         gradlePluginPortal()
+        // 官方仓库优先，镜像仅作为回退。
+        maven(url = "https://maven.aliyun.com/repository/google/")
+        maven(url = "https://maven.aliyun.com/repository/gradle-plugin/")
+        maven(url = "https://maven.aliyun.com/repository/public/")
+        maven(url = "https://maven.aliyun.com/repository/jcenter/")
+        maven(url = "https://repo.huaweicloud.com/repository/maven/")
     }
 }
 plugins {
@@ -23,10 +23,10 @@ plugins {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        maven(url = "https://maven.aliyun.com/repository/google/")
-        maven(url = "https://maven.aliyun.com/repository/public/")
         google()
         mavenCentral()
+        maven(url = "https://maven.aliyun.com/repository/google/")
+        maven(url = "https://maven.aliyun.com/repository/public/")
     }
 }
 
