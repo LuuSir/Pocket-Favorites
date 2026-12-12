@@ -12,6 +12,8 @@ interface NodeDao {
     suspend fun getNode(id: String): NodeEntity?
     @Query("SELECT * FROM nodes ORDER BY isPinned DESC, sortOrder, createdAt, id")
     fun observeAll(): Flow<List<NodeEntity>>
+    @Query("SELECT * FROM nodes WHERE type = 'FOLDER'")
+    fun observeFolders(): Flow<List<NodeEntity>>
     @Query("SELECT * FROM nodes ORDER BY isPinned DESC, sortOrder, createdAt, id")
     suspend fun getAll(): List<NodeEntity>
     @Insert suspend fun insertNode(node: NodeEntity)

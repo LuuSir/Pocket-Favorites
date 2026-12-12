@@ -22,6 +22,7 @@ import com.example.resouretree.ui.components.ApplicationIcon
 fun ActionType.label(): String = when (this) {
     ActionType.NONE -> AppText.get(R.string.action_none); ActionType.COPY -> AppText.get(R.string.action_copy)
     ActionType.SHARE -> AppText.get(R.string.action_share)
+    ActionType.OPEN_BILIBILI -> AppText.get(R.string.action_bilibili)
     ActionType.OPEN_WEBVIEW -> AppText.get(R.string.action_web)
     ActionType.LAUNCH_APP -> AppText.get(R.string.action_launch); ActionType.COPY_AND_LAUNCH -> AppText.get(R.string.action_copy_launch)
 }
@@ -76,7 +77,13 @@ fun EditorScreen(vm: EditorViewModel, editing: Boolean, fromClipboard: Boolean =
                 }
                 OutlinedTextField(state.tags, { dirty = true; vm.change { s -> s.copy(tags = it) } }, label = { Text(AppText.get(R.string.tags_hint)) }, modifier = Modifier.fillMaxWidth(), enabled = !working)
                 Text(AppText.get(R.string.on_item_tap), style = MaterialTheme.typography.titleSmall)
-                ActionType.entries.filter { state.content.type == ContentType.TEXT || it !in listOf(ActionType.COPY, ActionType.COPY_AND_LAUNCH, ActionType.OPEN_WEBVIEW) }.forEach { action ->
+                val biliAvailable = remember(state.content.text) {
+                    ActionType.OPEN_BILIBILI.checkedUrl(state.content.text) != null
+                }
+                ActionType.entries.filter {
+                    (state.content.type == ContentType.TEXT || !it.needsText) &&
+                        (it != ActionType.OPEN_BILIBILI || it == state.actionType || biliAvailable)
+                }.forEach { action ->
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         RadioButton(selected = state.actionType == action, enabled = !working, onClick = { dirty = true; vm.change { it.copy(actionType = action) } })
                         TextButton(enabled = !working, onClick = { dirty = true; vm.change { it.copy(actionType = action) } }) { Text(action.label()) }

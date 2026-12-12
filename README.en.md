@@ -1,12 +1,30 @@
-# Pocket Favorites · 外置收藏夹 1.0.3
+# Pocket Favorites · 外置收藏夹
 
 [简体中文](README.md) | **English**
 
-Keep text, links, images, videos, and files from different apps in one local collection. Organize them into folders, then tap an item to copy, share, launch an app, or browse a web page.
+**Keep the articles you meant to finish, videos you want to watch and replies you type every day in one searchable Android app.** Your collection stays on your device. No account required.
 
-## Get started
+[Download the stable APK · 1.0.3](https://github.com/LuuSir/Pocket-Favorites/releases/download/v1.0.3/PocketFavorites-v1.0.3.apk) · [Release notes](https://github.com/LuuSir/Pocket-Favorites/releases/tag/v1.0.3) · [Video tutorial in Chinese](https://www.bilibili.com/video/BV1dQYs6JEbT/)
 
-1. Download `PocketFavorites-v1.0.3.apk` from [Release 1.0.3](https://github.com/LuuSir/Pocket-Favorites/releases/tag/v1.0.3). If you have 1.0.2 or earlier, back up your data using the [signing migration instructions](workflows/release.md#从-102-或更早版本迁移) before uninstalling the old app and installing 1.0.3.
+> Requires Android 8.0 or later. Upgrading from 1.0.2 or earlier? Follow the [signing migration guide](workflows/release.md#从-102-或更早版本迁移) first. Back up media files and custom clipboard rules separately.
+
+## Save from your browser or another app
+
+**Development preview** · Version 1.0.3 does not yet include the Android share target. Try a [debug build](workflows/android-ci.md) on a test device. Keep your signed installation and its data intact.
+
+1. Tap **Share** on a page, video or text selection. Choose **Pocket Favorites** in the Android share sheet. Some apps put it under **More**.
+2. Check the suggested title. Leave the destination set to Home or pick a folder such as Weekend reading.
+3. Tap **Save** to return to the original app. Cancel leaves your collection unchanged.
+
+<img src="design/share-en.png" width="340" alt="A browser link with an editable title and Weekend reading selected as its destination">
+
+- **Links** open in the built-in browser. Tap a saved **text selection** or a note with several links to copy the original text. Receiving a share needs no clipboard or overlay access.
+- **Bilibili** video links and `b23.tv` short links try the Bilibili app first, then fall back to the web if the app cannot handle the link. You can switch to the built-in browser in the editor. Playback needs a connection. Use a version that supports this action when importing a backup of these items.
+- If the source app never opens the Android share sheet, copy the link and create an item manually. If a share fails, choose **Export share log** on the error screen or in **Menu**. The local log keeps only times, error codes and version information for the last 20 failures. You choose where to save the file.
+
+## Get started with the stable version
+
+1. Install the [stable APK](https://github.com/LuuSir/Pocket-Favorites/releases/tag/v1.0.3).
 2. Tap **＋ New** on Home to create a folder or item. Set its Content and choose the Action to run when tapped.
 3. Open **Menu → App language** and select **Follow system**, **简体中文**, or **English**. The default follows the system, with English as the fallback for other languages. Saved content and clipboard rules retain their original text.
 
@@ -21,8 +39,6 @@ Keep text, links, images, videos, and files from different apps in one local col
 - Import JSON v1 and v2; export JSON v2. Importing a root folder with an existing name appends an independent copy.
 
 Enable capture under **Menu → Floating button**. Edit Quick Settings and add **Pocket Favorites overlay**. Grant overlay permission when prompted; some phones also require permission to open windows from the background.
-
-[Video tutorial on Bilibili (Chinese)](https://www.bilibili.com/video/BV1dQYs6JEbT/?vd_source=6076e72eb03a33f77c50c30c9947e961)
 
 ## Build and maintain
 

@@ -116,14 +116,16 @@ class TreeJson {
             }
             val action = actionObject?.let {
                 val actionType = it.string("type", required = true)
-                require(ActionType.entries.any { a -> a.name == actionType }) { AppText.get(R.string.action_type_invalid, actionType) }
+                val kind = requireNotNull(ActionType.entries.find { a -> a.name == actionType }) {
+                    AppText.get(R.string.action_type_invalid, actionType)
+                }
                 val target = it.string(if (version == 1) "packageName" else "target")
                 if (actionType == "LAUNCH_APP" || actionType == "COPY_AND_LAUNCH")
                     require(target.isNotBlank()) { AppText.get(R.string.target_missing, name) }
-                if (actionType == "OPEN_WEBVIEW") {
-                    require(content.type == ContentType.TEXT && webUrl(content.text) != null) { AppText.get(R.string.web_url_named, name) }
+                if (kind.needsUrl) {
+                    require(content.type == ContentType.TEXT && kind.checkedUrl(content.text) != null) { AppText.get(R.string.web_url_named, name) }
                 }
-                ExportActionDto(actionType, if (actionType == "OPEN_WEBVIEW") "" else target)
+                ExportActionDto(actionType, if (kind.needsUrl) "" else target)
             }
             val created = obj.number("createdAt", now)
             val pinned = obj["isPinned"]?.let {

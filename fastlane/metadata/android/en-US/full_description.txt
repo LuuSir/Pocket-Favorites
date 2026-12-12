@@ -1,4 +1,4 @@
-Keep favorites from different apps in a local folder tree. Save text, links, images, videos, or files, then choose what happens when you tap an item.
+Keep a reading list, video links and frequently used replies in one place. Search titles, text or tags offline, then tap to open a page or copy a reply. You can also save images, videos and files.
 
 <ul>
 <li>Copy text, share content, open an app, or browse a web page.</li>

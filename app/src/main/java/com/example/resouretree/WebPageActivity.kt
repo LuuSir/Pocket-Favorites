@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.resouretree.domain.model.BiliLink
+import com.example.resouretree.domain.model.biliLink
 import com.example.resouretree.domain.model.webUrl
 import com.example.resouretree.ui.theme.ResoureTreeTheme
 import com.example.resouretree.ui.web.WebNavigation
@@ -56,10 +58,13 @@ class WebPageActivity : LocalizedActivity() {
                         AndroidView(modifier = Modifier.fillMaxWidth().weight(1f), factory = { context ->
                             WebView(context).also { view ->
                                 web = view
+                                val followBili = savedInstanceState == null &&
+                                    intent.getBooleanExtra("biliRedirect", false) && biliLink(initialUrl) == BiliLink.SHORT
                                 val links = WebNavigation(
                                     launch = { startActivity(it) },
                                     loadFallback = { view.loadUrl(it) },
-                                    showError = { error = it }
+                                    showError = { error = it },
+                                    onBiliRedirectOpened = if (followBili) ::finish else null
                                 ).also { navigation = it }
                                 view.settings.apply {
                                     javaScriptEnabled = true
@@ -74,7 +79,8 @@ class WebPageActivity : LocalizedActivity() {
                                 }
                                 view.webViewClient = object : WebViewClient() {
                                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                        return links.navigate(request.url.toString(), request.isForMainFrame, request.hasGesture())
+                                        return links.navigate(request.url.toString(), request.isForMainFrame,
+                                            request.hasGesture(), request.isRedirect)
                                     }
                                     override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                                         address = url; error = null
