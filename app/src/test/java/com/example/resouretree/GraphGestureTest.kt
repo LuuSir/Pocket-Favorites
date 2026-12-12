@@ -90,14 +90,19 @@ class GraphGestureTest {
         val middle = compose.onNodeWithTag("graph-root").fetchSemanticsNode().boundsInRoot.center
         assertTrue((middle - initial).getDistance() > 1f)
         compose.runOnIdle { current.value = null }
-        compose.mainClock.advanceTimeByFrame()
+        // Async layout may take several frames. Track the same folder across the root/tag change
+        // and check every frame for a jump, including the one that interrupts the old animation.
+        var previous = middle
         compose.waitUntil(15000) {
-            compose.mainClock.advanceTimeByFrame(); compose.waitForIdle()
-            compose.onAllNodesWithContentDescription("当前目录：首页").fetchSemanticsNodes().isNotEmpty()
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            val home = compose.onAllNodesWithContentDescription("当前目录：首页").fetchSemanticsNodes().isNotEmpty()
+            val tag = if (home) "graph-node-folder" else "graph-root"
+            val position = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.center
+            assertTrue("Folder jumped from $previous to $position", (position - previous).getDistance() < 25f)
+            previous = position
+            home
         }
-        val resumed = compose.onNodeWithTag("graph-node-folder").fetchSemanticsNode().boundsInRoot.center
-        // One frame may pass while async layout finishes; it must not snap back to either endpoint.
-        assertTrue((resumed - middle).getDistance() < 25f)
         compose.onNodeWithTag("graph-loading").assertDoesNotExist()
         assertEquals(canvasId, compose.onNodeWithTag("graph-canvas").fetchSemanticsNode().id)
         compose.mainClock.autoAdvance = true
