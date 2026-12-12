@@ -90,7 +90,7 @@ class EditorViewModel(
     fun selectContentType(type: ContentType) {
         if (type == state.value.content.type) return
         change { it.copy(content = ResourceContent(type),
-            actionType = if (type != ContentType.TEXT && it.actionType in listOf(ActionType.COPY, ActionType.COPY_AND_LAUNCH, ActionType.OPEN_WEBVIEW)) ActionType.SHARE else it.actionType) }
+            actionType = if (type != ContentType.TEXT && it.actionType.needsText) ActionType.SHARE else it.actionType) }
     }
     fun selectMedia(uri: Uri) {
         val type = state.value.content.type
@@ -108,9 +108,10 @@ class EditorViewModel(
         val form = mutable.value
         if (form.loading || form.saving || form.importingMedia || form.saved || form.loadFailed) return
         if (form.name.isBlank()) { mutable.value = form.copy(error = AppText.get(R.string.enter_name)); return }
-        if (form.type == NodeType.ITEM && form.actionType == ActionType.OPEN_WEBVIEW &&
-            (form.content.type != ContentType.TEXT || webUrl(form.content.text) == null)) {
-            mutable.value = form.copy(error = AppText.get(R.string.enter_url)); return
+        if (form.type == NodeType.ITEM && form.actionType.needsUrl &&
+            (form.content.type != ContentType.TEXT || form.actionType.checkedUrl(form.content.text) == null)) {
+            val error = if (form.actionType == ActionType.OPEN_BILIBILI) R.string.enter_bili_url else R.string.enter_url
+            mutable.value = form.copy(error = AppText.get(error)); return
         }
         val launch = form.type == NodeType.ITEM && form.actionType in listOf(ActionType.LAUNCH_APP, ActionType.COPY_AND_LAUNCH)
         if (launch && !Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+").matches(form.target.trim())) {

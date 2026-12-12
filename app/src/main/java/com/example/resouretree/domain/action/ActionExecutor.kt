@@ -16,7 +16,8 @@ sealed interface ActionResult {
 
 class ActionExecutor(private val clipboard: ClipboardWriter, private val launcher: PackageLauncher,
     private val sharer: ContentSharer = ContentSharer { _, _ -> error(AppText.get(R.string.share_unavailable)) },
-    private val web: WebPageOpener = WebPageOpener { error(AppText.get(R.string.web_unavailable)) }) {
+    private val web: WebPageOpener = WebPageOpener { error(AppText.get(R.string.web_unavailable)) },
+    private val bilibili: WebPageOpener = web) {
     fun execute(content: ResourceContent, action: ResourceAction): ActionResult {
         var copied = false
         return try {
@@ -31,9 +32,10 @@ class ActionExecutor(private val clipboard: ClipboardWriter, private val launche
                 }
             }
             if (action.type == ActionType.SHARE) sharer.share(content, action.target)
-            if (action.type == ActionType.OPEN_WEBVIEW) {
+            if (action.type.needsUrl) {
                 require(content.type == ContentType.TEXT) { AppText.get(R.string.web_needs_text) }
-                web.open(requireNotNull(webUrl(content.text)) { AppText.get(R.string.enter_url) })
+                val opener = if (action.type == ActionType.OPEN_BILIBILI) bilibili else web
+                opener.open(requireNotNull(action.type.checkedUrl(content.text)) { AppText.get(R.string.enter_url) })
             }
             ActionResult.Success(when {
                 copied -> AppText.get(R.string.copied)

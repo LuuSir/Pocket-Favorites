@@ -3,14 +3,17 @@ package com.example.resouretree.domain.action
 import com.example.resouretree.R
 import com.example.resouretree.localization.AppText
 import android.content.ClipData
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.example.resouretree.data.share.ShareFailure
+import com.example.resouretree.data.share.ShareLog
 import com.example.resouretree.domain.model.*
 import java.io.File
 
-class AndroidContentSharer(context: Context) : ContentSharer {
+class AndroidContentSharer(context: Context, private val log: ShareLog = ShareLog(context)) : ContentSharer {
     private val app = context.applicationContext
 
     fun createIntent(content: ResourceContent, target: String): Intent {
@@ -50,5 +53,16 @@ class AndroidContentSharer(context: Context) : ContentSharer {
         return uri
     }
 
-    override fun share(content: ResourceContent, target: String) { app.startActivity(createIntent(content, target)) }
+    override fun share(content: ResourceContent, target: String) {
+        try {
+            app.startActivity(createIntent(content, target))
+        } catch (e: Exception) {
+            log.record(when (e) {
+                is ActivityNotFoundException -> ShareFailure.SEND_NO_HANDLER
+                is SecurityException -> ShareFailure.SEND_PERMISSION_DENIED
+                else -> ShareFailure.SEND_FAILED
+            })
+            throw e
+        }
+    }
 }

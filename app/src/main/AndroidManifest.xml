@@ -37,6 +37,15 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/media_paths" />
         </provider>
         <activity android:name=".WebPageActivity" android:exported="false" />
+        <activity android:name=".ShareCaptureActivity" android:exported="true"
+            android:theme="@style/Theme.ResoureTree.Capture" android:excludeFromRecents="true"
+            android:taskAffinity="" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
         <activity android:name=".overlay.FloatingEntryStartActivity" android:exported="false"
             android:theme="@style/Theme.ResoureTree.OverlayStart" android:excludeFromRecents="true"
             android:taskAffinity="${applicationId}.overlaystart" android:launchMode="singleTask" />

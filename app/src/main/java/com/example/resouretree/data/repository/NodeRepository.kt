@@ -15,6 +15,7 @@ import java.util.UUID
 class NodeRepository(private val database: ResourceDatabase, private val codec: TreeJson = TreeJson()) {
     private val dao = database.nodes()
     val all = dao.observeAll().map { rows -> rows.map { it.toDomain() } }
+    val folders = dao.observeFolders().map { rows -> rows.map { it.toDomain() } }
     fun children(parentId: String?) = dao.getChildren(parentId).map { rows -> rows.map { it.toDomain() } }
     fun search(query: String) = dao.searchItems(query).map { rows -> rows.map { it.toDomain() } }
     suspend fun node(id: String) = dao.getNode(id)?.toDomain()

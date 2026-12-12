@@ -4,7 +4,11 @@ import com.example.resouretree.R
 import com.example.resouretree.localization.AppText
 
 enum class NodeType { FOLDER, ITEM }
-enum class ActionType { NONE, COPY, LAUNCH_APP, COPY_AND_LAUNCH, SHARE, OPEN_WEBVIEW }
+enum class ActionType { NONE, COPY, LAUNCH_APP, COPY_AND_LAUNCH, SHARE, OPEN_WEBVIEW, OPEN_BILIBILI;
+
+    val needsUrl get() = this == OPEN_WEBVIEW || this == OPEN_BILIBILI
+    val needsText get() = this == COPY || this == COPY_AND_LAUNCH || needsUrl
+}
 enum class ContentType { TEXT, IMAGE, VIDEO, FILE }
 
 data class ResourceContent(

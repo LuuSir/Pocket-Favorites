@@ -4,6 +4,9 @@ import com.example.resouretree.R
 import com.example.resouretree.localization.AppText
 import android.content.Intent
 import android.net.Uri
+import com.example.resouretree.domain.action.openInBilibili
+import com.example.resouretree.domain.model.BiliLink
+import com.example.resouretree.domain.model.biliLink
 import com.example.resouretree.domain.model.webUrl
 import java.util.Locale
 
@@ -11,14 +14,23 @@ import java.util.Locale
 class WebNavigation(
     private val launch: (Intent) -> Unit,
     private val loadFallback: (String) -> Unit,
-    private val showError: (String?) -> Unit
+    private val showError: (String?) -> Unit,
+    private var onBiliRedirectOpened: (() -> Unit)? = null
 ) {
     private val opened = mutableSetOf<String>()
     private val fallbacks = mutableSetOf<String>()
 
     fun reset() { opened.clear(); fallbacks.clear() }
 
-    fun navigate(url: String, mainFrame: Boolean, hasGesture: Boolean): Boolean {
+    fun navigate(url: String, mainFrame: Boolean, hasGesture: Boolean, redirect: Boolean = false): Boolean {
+        // Only a short link's initial server redirect can trigger a second native attempt.
+        if (mainFrame) onBiliRedirectOpened?.let { opened ->
+            onBiliRedirectOpened = null
+            if (redirect && !hasGesture && biliLink(url) == BiliLink.VIDEO && openInBilibili(url, launch)) {
+                opened()
+                return true
+            }
+        }
         if (webUrl(url) != null) return false
         // Background frames cannot unexpectedly launch applications; explicit frame clicks may.
         if (!mainFrame && !hasGesture) return true

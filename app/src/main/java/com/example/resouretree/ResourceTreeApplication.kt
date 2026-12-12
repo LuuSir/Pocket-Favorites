@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.room.Room
 import com.example.resouretree.data.local.database.ResourceDatabase
 import com.example.resouretree.data.repository.NodeRepository
+import com.example.resouretree.data.share.ShareLog
 import com.example.resouretree.data.transfer.DocumentStore
 import com.example.resouretree.domain.action.*
 import com.example.resouretree.data.apps.AndroidAppCatalog
@@ -20,5 +21,9 @@ class ResourceTreeApplication : Application() {
     val appCatalog by lazy { AndroidAppCatalog(this) }
     val clipboardRules by lazy { com.example.resouretree.data.clipboard.ClipboardRuleStore(this) }
     val clipboardDrafts by lazy { com.example.resouretree.data.clipboard.ClipboardDraftInbox(this, clipboardRules) }
-    val executor by lazy { ActionExecutor(AndroidClipboardWriter(this), AndroidPackageLauncher(this), AndroidContentSharer(this), AndroidWebPageOpener(this)) }
+    val shareLog by lazy { ShareLog(this) }
+    val executor by lazy {
+        ActionExecutor(AndroidClipboardWriter(this), AndroidPackageLauncher(this), AndroidContentSharer(this, shareLog),
+            AndroidWebPageOpener(this), AndroidWebPageOpener(this, preferBilibili = true))
+    }
 }

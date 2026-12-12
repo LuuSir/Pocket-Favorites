@@ -21,6 +21,16 @@ fun DestinationPicker(
     nodes: List<ResourceNode>, initialId: String?, excluded: Set<String>, copy: Boolean, count: Int,
     busy: Boolean, onSelect: (String?) -> Unit, onDismiss: () -> Unit
 ) {
+    FolderPicker(nodes, initialId, excluded,
+        AppText.quantity(if (copy) R.plurals.copy_count_to else R.plurals.move_count_to, count),
+        AppText.get(if (copy) R.string.copy_here else R.string.move_here), busy, onSelect, onDismiss)
+}
+
+@Composable
+fun FolderPicker(
+    nodes: List<ResourceNode>, initialId: String?, excluded: Set<String>, title: String, confirm: String,
+    busy: Boolean, onSelect: (String?) -> Unit, onDismiss: () -> Unit
+) {
     var location by rememberSaveable { mutableStateOf(initialId) }
     val current = location?.takeIf { id -> nodes.any { it.id == id && it.type == NodeType.FOLDER && id !in excluded } }
     val breadcrumb = remember(nodes, current) { Tree.breadcrumb(nodes, current) }
@@ -32,7 +42,7 @@ fun DestinationPicker(
     AlertDialog(
         modifier = Modifier.fillMaxWidth().testTag("destination-dialog"),
         onDismissRequest = onDismiss,
-        title = { Text(AppText.quantity(if (copy) R.plurals.copy_count_to else R.plurals.move_count_to, count)) },
+        title = { Text(title) },
         text = {
             Column(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(breadcrumbScroll).testTag("destination-breadcrumb")) {
@@ -57,7 +67,7 @@ fun DestinationPicker(
                 }
             }
         },
-        confirmButton = { TextButton(enabled = !busy, onClick = { onSelect(current) }) { Text(if (copy) AppText.get(R.string.copy_here) else AppText.get(R.string.move_here)) } },
+        confirmButton = { TextButton(enabled = !busy, onClick = { onSelect(current) }) { Text(confirm) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(AppText.get(R.string.cancel)) } }
     )
 }

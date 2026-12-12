@@ -25,6 +25,7 @@ import com.example.resouretree.domain.model.*
 import com.example.resouretree.ui.components.ReorderableNodeList
 import com.example.resouretree.ui.components.DestinationPicker
 import com.example.resouretree.ui.components.ResourceGraphView
+import com.example.resouretree.ui.components.rememberShareLogExport
 import com.example.resouretree.ui.viewmodel.BrowserViewModel
 
 private data class TransferRequest(val ids: Set<String>, val copy: Boolean)
@@ -51,6 +52,7 @@ fun BrowserScreen(vm: BrowserViewModel, onCreate: (NodeType, String?) -> Unit, o
         if (!state.busy) selectedIds = ArrayList(if (id in checked) checked - id else checked + id)
     }
     var about by remember { mutableStateOf(false) }
+    val exportShareLog = rememberShareLogExport()
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::importDocument) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(vm::exportDocument) }
     LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
@@ -100,6 +102,7 @@ fun BrowserScreen(vm: BrowserViewModel, onCreate: (NodeType, String?) -> Unit, o
                             DropdownMenuItem(text = { Text(AppText.get(R.string.clipboard_rules)) }, onClick = { menu = false; onClipboardRules() })
                             DropdownMenuItem(text = { Text(AppText.get(R.string.floating_button)) }, onClick = { menu = false; onFloatingEntry() })
                             DropdownMenuItem(text = { Text(AppText.get(R.string.language_title)) }, onClick = { menu = false; onLanguage() })
+                            DropdownMenuItem(text = { Text(AppText.get(R.string.export_share_log)) }, onClick = { menu = false; exportShareLog() })
                             DropdownMenuItem(text = { Text(AppText.get(R.string.about)) }, onClick = { menu = false; about = true })
                         }
                     }
@@ -151,7 +154,14 @@ fun BrowserScreen(vm: BrowserViewModel, onCreate: (NodeType, String?) -> Unit, o
         }
     }
     if (create) AlertDialog(onDismissRequest = { create = false }, title = { Text(AppText.get(R.string.create_here)) }, text = {
-        Column { NodeType.entries.forEach { type -> TextButton(onClick = { create = false; onCreate(type, state.currentId) }) { Text(if (type == NodeType.FOLDER) AppText.get(R.string.new_folder) else AppText.get(R.string.new_item)) } } }
+        Column {
+            NodeType.entries.forEach { type ->
+                TextButton(onClick = { create = false; onCreate(type, state.currentId) }) {
+                    Text(AppText.get(if (type == NodeType.FOLDER) R.string.new_folder else R.string.new_item))
+                }
+            }
+            Text(AppText.get(R.string.share_hint), style = MaterialTheme.typography.bodySmall)
+        }
     }, confirmButton = { TextButton(onClick = { create = false }) { Text(AppText.get(R.string.cancel)) } })
     selected?.let { node -> AlertDialog(onDismissRequest = { selected = null }, title = { Text(node.name) }, text = {
         Column {
