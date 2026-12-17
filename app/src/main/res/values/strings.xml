@@ -2,7 +2,7 @@
     <string name="more">More</string>
     <string name="about">"About"</string>
     <string name="about_description">"Save and organize favorites locally.\n\nAll content stays on this device. Imports append to Home without overwriting existing items.\n\nCopy and open launches the selected app. Clipboard recognition depends on that app."</string>
-    <string name="about_title">"%1$s 1.0.3"</string>
+    <string name="about_title">"%1$s 1.0.4"</string>
     <string name="action_copy">"Copy text"</string>
     <string name="action_copy_launch">"Copy and open app"</string>
     <string name="action_failed">"%1$sAction failed: %2$s"</string>
@@ -32,6 +32,8 @@
     <string name="choose_target">"Choose a target app"</string>
     <string name="choose_valid_media">"Choose a media file and enter a valid MIME type"</string>
     <string name="clipboard_denied">"The system did not allow clipboard access"</string>
+    <string name="douyin_clipboard">"Detect Douyin links"</string>
+    <string name="douyin_clipboard_help">"Copy a link in Douyin, then tap the floating button or return to Home. Review the title and URL before saving. Tap the saved item to open the page."</string>
     <string name="clipboard_rules">"Clipboard rules"</string>
     <string name="close">"Close"</string>
     <string name="content_invalid">"content must be an object: %1$s"</string>
@@ -218,7 +220,7 @@
     <string name="rule_target_invalid">"Invalid package name. Enter one complete package name per line."</string>
     <string name="rule_targets">"Target / candidate package names *"</string>
     <string name="rule_targets_help">"One per line. Uses the first installed app in this order; if none is installed, prefills the first package name."</string>
-    <string name="rule_web_help">"No target app needed. Use https:// or a website address as the prefix. Clipboard content must contain a complete URL. Save to Home, then tap the item to open the page."</string>
+    <string name="rule_web_help">"No target app needed. Use https:// or a website address as the prefix. Use a complete URL or a caption with a single Douyin link. Save to Home, then tap the item to open the page."</string>
     <string name="rules_intro">"Rules prefill a new item when you return to the app. Review and save it to Home. More fixed characters take priority; ties favor prefix matching, then list order."</string>
     <string name="run_item">"Run item action"</string>
     <string name="save">"Save"</string>

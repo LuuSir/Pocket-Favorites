@@ -1,0 +1,136 @@
+name: Android Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag matching the APK version
+        required: true
+        default: v1.0.4
+        type: string
+      mode:
+        description: Only publish creates a tag and a public GitHub Release
+        type: choice
+        default: sign-only
+        options:
+          - build-only
+          - sign-only
+          - publish
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pocket-favorites-release
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag }}
+
+jobs:
+  build:
+    if: github.repository == 'LuuSir/Pocket-Favorites' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Validate release request
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test -s "releases/$RELEASE_TAG.md"
+          python3 -m unittest discover -s scripts -p 'test_*.py'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Run unit tests, compile instrumentation tests and run debug lint
+        run: |
+          bash scripts/android-linux.sh setup
+          bash scripts/android-linux.sh verify
+      - name: Build a clean unsigned release and run release lint
+        run: |
+          ./gradlew :app:clean :app:assembleRelease :app:lintRelease \
+            --no-build-cache -Pkotlin.incremental=false -Pksp.incremental=false --console=plain
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/manifest.txt"
+          grep -F "package: name='com.example.resouretree'" "$RUNNER_TEMP/manifest.txt" | grep -F "versionName='${RELEASE_TAG#v}'"
+          if grep -q application-debuggable "$RUNNER_TEMP/manifest.txt"; then exit 1; fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: unsigned-${{ github.sha }}
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    if: inputs.mode == 'sign-only' || inputs.mode == 'publish'
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - run: bash scripts/android-linux.sh setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-${{ github.sha }}
+          path: unsigned
+      - name: Sign with the existing Pocket Favorites release key
+        env:
+          RESOURCETREE_SIGNING_STORE_BASE64: ${{ secrets.RESOURCETREE_SIGNING_STORE_BASE64 }}
+          RESOURCETREE_SIGNING_STORE_PASSWORD: ${{ secrets.RESOURCETREE_SIGNING_STORE_PASSWORD }}
+          RESOURCETREE_SIGNING_ALIAS: ${{ secrets.RESOURCETREE_SIGNING_ALIAS }}
+          RESOURCETREE_SIGNING_KEY_PASSWORD: ${{ secrets.RESOURCETREE_SIGNING_KEY_PASSWORD }}
+        run: bash scripts/sign-release.sh
+      - name: Check the production certificate, package, version and ZIP
+        run: |
+          python3 scripts/publish_release.py --check-only --tag "$RELEASE_TAG" \
+            --apk "signed/PocketFavorites-$RELEASE_TAG.apk" --build-tools "$ANDROID_HOME/build-tools/36.0.0"
+          cd signed
+          sha256sum "PocketFavorites-$RELEASE_TAG.apk" > "PocketFavorites-$RELEASE_TAG.apk.sha256"
+          cat *.sha256 >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: signed-${{ github.sha }}
+          path: |
+            signed/*.apk
+            signed/*.apk.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: sign
+    if: inputs.mode == 'publish'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: bash scripts/android-linux.sh setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-${{ github.sha }}
+          path: signed
+      - name: Verify the downloaded APK
+        working-directory: signed
+        run: sha256sum --check "PocketFavorites-$RELEASE_TAG.apk.sha256"
+      - name: Verify the release certificate again and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/publish_release.py --tag "$RELEASE_TAG" --apk "signed/PocketFavorites-$RELEASE_TAG.apk" \
+            --build-tools "$ANDROID_HOME/build-tools/36.0.0" --notes "releases/$RELEASE_TAG.md"

@@ -72,6 +72,29 @@ class ClipboardCaptureFlowTest {
         }
     }
 
+    @Test fun floatingButtonSavesDouyinWithoutEditingTheClipboardMessage() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ResourceTreeApplication
+        val clipboard = app.getSystemService(ClipboardManager::class.java)
+        val url = "https://v.douyin.com/Example_01/"
+        val text = "4.11 复制打开抖音，看看【示例的作品】一节电子课 # 电路 $url DEM:/ 10/11"
+        compose.setContent { Text("来源页面") }
+        val before = runBlocking { app.repository.all.first() }.size
+        compose.runOnIdle { clipboard.setPrimaryClip(ClipData.newPlainText("douyin", text)) }
+        ActivityScenario.launch<ClipboardCaptureActivity>(FloatingEntryService.captureIntent(app)).use {
+            waitText("新建条目")
+            compose.onNodeWithText("名称 *").assertTextContains("一节电子课")
+            compose.onNodeWithText("文本内容").assertTextContains(url)
+            compose.onNodeWithText("目标应用 *").assertDoesNotExist()
+            assertEquals(before, runBlocking { app.repository.all.first() }.size)
+            compose.onNodeWithText("保存").performClick()
+            compose.waitUntil(15_000) { runBlocking { app.repository.all.first() }.size == before + 1 }
+            val saved = runBlocking { app.repository.all.first() }.single { it.name == "一节电子课" }
+            assertEquals(url, saved.content.text)
+            assertEquals(com.example.resouretree.domain.model.ActionType.OPEN_WEBVIEW, saved.action.type)
+            assertNull(saved.parentId)
+        }
+    }
+
     @Test fun explicitSaveCreatesOneTextItemAtHomeAndClosesCapture() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val app = context.applicationContext as ResourceTreeApplication

@@ -44,6 +44,28 @@ class ClipboardImportFlowTest {
     private val app get() = compose.activity.application as ResourceTreeApplication
     private fun waitFor(text: String) = compose.waitUntil(15000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
+    @Test fun homeKeepsDouyinTitleWhenRecheckingRulesAndRespectsOptOut() {
+        waitFor("哔哩哔哩")
+        val url = "https://v.douyin.com/Example02/"
+        val clip = ClipData.newPlainText("external", "复制打开抖音，看看【示例的作品】放大电路 $url 01/01")
+        compose.onNodeWithText("菜单").performClick()
+        compose.onNodeWithText("剪贴板规则").performClick()
+        compose.onNodeWithTag("douyin-clipboard").assertIsOn().performClick()
+        compose.runOnIdle { app.clipboardDrafts.offer(clip) }
+        assertNull(app.clipboardDrafts.pending.value)
+        compose.onNodeWithTag("douyin-clipboard").assertIsOff().performClick()
+        compose.runOnIdle { app.clipboardDrafts.offer(clip) }
+        compose.onNodeWithText("返回").performClick()
+        waitFor("新建条目")
+        compose.onNodeWithText("名称 *").assertTextContains("放大电路")
+        compose.onNodeWithText("文本内容").assertTextContains(url)
+        compose.onNodeWithText("保存").performClick()
+        waitFor("放大电路")
+        val saved = runBlocking { app.repository.all.first() }.single { it.name == "放大电路" }
+        assertEquals(url, saved.content.text)
+        assertEquals(ActionType.OPEN_WEBVIEW, saved.action.type)
+    }
+
     @Test fun bvDraftSurvivesRecreationAndOnlySavesToRootAfterConfirmation() {
         waitFor("哔哩哔哩")
         compose.onNodeWithText("哔哩哔哩").performClick()

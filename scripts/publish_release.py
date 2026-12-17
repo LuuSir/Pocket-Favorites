@@ -5,7 +5,9 @@ build-tools (aapt + apksigner). --tag and --apk must agree on versionName.
 --check-only validates ZIP, package, version, signing certificate, and SHA256
 without network access. Publishing also requires --notes and remote main/tag at
 HEAD, then uploads APK + SHA256 to a draft and publishes after digest verification.
-Credentials stay in the Git credential helper and memory. --direct-git bypasses
+A manual GitHub Actions release on main may create its missing tag after signature
+verification. It uses that job's GH_TOKEN. Local runs use the Git credential helper.
+--direct-git bypasses
 Git HTTP proxy settings for this invocation only. See workflows/release.md.
 """
 import argparse
@@ -45,10 +47,29 @@ def verify_apk(apk, build_tools, tag):
     java_home = os.environ.get("JAVA_HOME")
     java = str(pathlib.Path(java_home) / "bin" / ("java.exe" if os.name == "nt" else "java")) if java_home else "java"
     signature = run([java, "-jar", str(build_tools / "lib/apksigner.jar"), "verify", "--print-certs", str(apk)])
-    if f"certificate SHA-256 digest: {CERTIFICATE}" not in signature:
+    signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]{64})$", signature, re.MULTILINE)
+    if signers != [CERTIFICATE]:
         raise RuntimeError("APK signing certificate differs from the current release certificate")
     return {"package": package[1], "versionCode": int(package[2]), "versionName": package[3],
             "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(), "size": apk.stat().st_size}
+
+
+def remote_state(git, tag):
+    remote = run(git + ["ls-remote", "origin", "refs/heads/main", f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}"])
+    refs = {ref: sha for sha, ref in (line.split("\t", 1) for line in remote.splitlines())}
+    return refs.get("refs/heads/main"), refs.get(f"refs/tags/{tag}^{{}}", refs.get(f"refs/tags/{tag}"))
+
+
+def actions_release(commit, tag):
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return False
+    required = {
+        "GITHUB_REPOSITORY": "LuuSir/Pocket-Favorites", "GITHUB_REF": "refs/heads/main",
+        "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_SHA": commit, "RELEASE_TAG": tag,
+    }
+    if not all(os.environ.get(k) == v for k, v in required.items()):
+        raise RuntimeError("Only an explicit release from the checked-out main commit is allowed")
+    return True
 
 
 def main():
@@ -74,13 +95,16 @@ def main():
     objects = run(git + ["rev-list", "--objects"] + refs)
     if "ResourceTree_公众号推文.docx" in objects:
         raise RuntimeError("Private manuscript remains in publishable Git history")
-    remote = run(git + ["ls-remote", "origin", "refs/heads/main", f"refs/tags/{args.tag}", f"refs/tags/{args.tag}^{{}}"])
-    remote_refs = dict((ref, sha) for sha, ref in (line.split("\t", 1) for line in remote.splitlines()))
-    tag_commit = remote_refs.get(f"refs/tags/{args.tag}^{{}}", remote_refs.get(f"refs/tags/{args.tag}"))
-    if remote_refs.get("refs/heads/main") != commit or tag_commit != commit:
+    actions = actions_release(commit, args.tag)
+    main_commit, tag_commit = remote_state(git, args.tag)
+    if main_commit != commit or (tag_commit != commit and not (actions and tag_commit is None)):
         raise RuntimeError("Remote main or tag does not point to this release commit")
-    credential = dict(line.split("=", 1) for line in run(git + ["credential", "fill"], input="protocol=https\nhost=github.com\n\n").splitlines() if "=" in line)
-    headers = {"Authorization": "Bearer " + credential["password"], "Accept": "application/vnd.github+json",
+    if actions:
+        token = os.environ["GH_TOKEN"]
+    else:
+        credential = dict(line.split("=", 1) for line in run(git + ["credential", "fill"], input="protocol=https\nhost=github.com\n\n").splitlines() if "=" in line)
+        token = credential["password"]
+    headers = {"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
                "User-Agent": "ResourceTree-release", "X-GitHub-Api-Version": "2022-11-28"}
     api = "https://api.github.com/repos/LuuSir/Pocket-Favorites"
 
@@ -99,6 +123,8 @@ def main():
     release = next((r for r in call(api + "/releases") if r["tag_name"] == args.tag), None)
     if release is not None and not release["draft"]:
         raise RuntimeError("Release is already published; refusing to alter it")
+    if actions and tag_commit is None:
+        call(api + "/git/refs", "POST", {"ref": f"refs/tags/{args.tag}", "sha": commit})
     if release is None:
         release = call(api + "/releases", "POST", {"tag_name": args.tag, "target_commitish": commit,
             "name": f"外置收藏夹 / Pocket Favorites {args.tag}", "body": args.notes.read_text(encoding="utf-8"), "draft": True, "prerelease": False})
@@ -111,6 +137,8 @@ def main():
             asset = call(url, "POST", data, binary=True)
         if asset["size"] != len(data) or asset.get("digest") != "sha256:" + hashlib.sha256(data).hexdigest():
             raise RuntimeError("Uploaded asset size or digest mismatch")
+    if remote_state(git, args.tag) != (commit, commit):
+        raise RuntimeError("Remote main or release tag changed. The release remains a draft.")
     published = call(api + f"/releases/{release['id']}", "PATCH", {"draft": False, "make_latest": "true"})
     if published["draft"]:
         raise RuntimeError("Publication was not confirmed")

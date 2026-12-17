@@ -2,7 +2,7 @@
     <string name="more">更多</string>
     <string name="about">"关于"</string>
     <string name="about_description">"本地树状快捷资源管理器\n\n所有资源保存在设备上。导入会追加到首页，不覆盖已有内容。\n\n复制后将打开指定应用；目标应用是否识别剪贴板由该应用决定。"</string>
-    <string name="about_title">"%1$s 1.0.3"</string>
+    <string name="about_title">"%1$s 1.0.4"</string>
     <string name="action_copy">"复制文字"</string>
     <string name="action_copy_launch">"复制并打开 App"</string>
     <string name="action_failed">"%1$s动作执行失败：%2$s"</string>
@@ -32,6 +32,8 @@
     <string name="choose_target">"请选择目标应用"</string>
     <string name="choose_valid_media">"请选择媒体文件并填写有效的 MIME 类型"</string>
     <string name="clipboard_denied">"系统未允许读取剪贴板"</string>
+    <string name="douyin_clipboard">"识别抖音分享链接"</string>
+    <string name="douyin_clipboard_help">"在抖音复制链接，点悬浮按钮或回到首页。自动提取标题和网址，保存后点收藏打开网页。"</string>
     <string name="clipboard_rules">"剪贴板规则"</string>
     <string name="close">"关闭"</string>
     <string name="content_invalid">"content 必须为对象：%1$s"</string>
@@ -212,7 +214,7 @@
     <string name="rule_target_invalid">"包名格式不正确，请每行填写一个完整包名"</string>
     <string name="rule_targets">"目标包名 / 候选包名 *"</string>
     <string name="rule_targets_help">"每行一个，按从上到下的顺序使用首个可打开的应用；均未安装时仍预填第一个包名。"</string>
-    <string name="rule_web_help">"无需目标应用。可用 https:// 或具体网站地址作为前缀，剪贴板内容需为完整网址；确认保存到首页后点击条目打开网页。"</string>
+    <string name="rule_web_help">"无需目标应用。可用 https:// 或具体网站地址作为前缀，支持完整网址和含单个抖音链接的分享文案；确认保存到首页后点击条目打开网页。"</string>
     <string name="rules_intro">"回到应用时按规则预填新条目，确认保存后放入首页。多条匹配时，固定字符更多的优先；相同时优先前缀匹配，再按列表顺序。"</string>
     <string name="run_item">"执行条目动作"</string>
     <string name="save">"保存"</string>

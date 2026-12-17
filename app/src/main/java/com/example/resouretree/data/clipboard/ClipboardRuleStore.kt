@@ -3,6 +3,7 @@ package com.example.resouretree.data.clipboard
 import com.example.resouretree.R
 import com.example.resouretree.localization.AppText
 import android.content.Context
+import androidx.core.content.edit
 import com.example.resouretree.domain.model.ClipboardRule
 import com.example.resouretree.domain.model.ActionType
 import com.example.resouretree.domain.model.ClipboardMatchType
@@ -16,6 +17,13 @@ class ClipboardRuleStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("clipboard-rules", Context.MODE_PRIVATE)
     private val mutable = MutableStateFlow(read())
     val rules = mutable.asStateFlow()
+    private val detectDouyin = MutableStateFlow(prefs.getBoolean("detectDouyin", true))
+    val douyinEnabled = detectDouyin.asStateFlow()
+
+    fun setDouyinEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean("detectDouyin", enabled) }
+        detectDouyin.value = enabled
+    }
 
     fun save(rule: ClipboardRule) {
         val validated = rule.validated()

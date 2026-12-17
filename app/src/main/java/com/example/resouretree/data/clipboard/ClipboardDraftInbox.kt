@@ -29,7 +29,7 @@ class ClipboardDraftInbox(context: Context, private val rules: ClipboardRuleStor
         val fingerprint = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
         val token = "${clip.description.timestamp}:$fingerprint"
-        return if (!explicit && token == preferences.getString("handled", null)) null else ClipboardDraftParser.parse(text, token, rules.rules.value)
+        return if (!explicit && token == preferences.getString("handled", null)) null else ClipboardDraftParser.parse(text, token, rules.rules.value, rules.douyinEnabled.value)
     }
 
     fun consumed(token: String) {
