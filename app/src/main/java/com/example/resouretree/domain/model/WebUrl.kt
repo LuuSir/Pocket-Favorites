@@ -29,6 +29,7 @@ fun biliLink(url: String): BiliLink? {
 /** Keep the original caption in the item. WebView itself only ever receives a single validated URL. */
 fun itemWebUrl(text: String): String? {
     webUrl(text)?.let { return it }
+    douyinShare(text)?.let { return it.url }
     val value = text.trimEnd()
     val start = value.indexOf("https://", ignoreCase = true)
     if (start <= 0 || !(value[start - 1].isWhitespace() || value[start - 1] == '】')) return null

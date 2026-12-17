@@ -35,6 +35,7 @@ fun ResourceTreeApp(app: ResourceTreeApplication, homeRequest: Int = 0, onHomeHa
     } })
     val pending by app.clipboardDrafts.pending.collectAsStateWithLifecycle()
     val rules by app.clipboardRules.rules.collectAsStateWithLifecycle()
+    val detectDouyin by app.clipboardRules.douyinEnabled.collectAsStateWithLifecycle()
     val current by nav.currentBackStackEntryAsState()
     var homeReset by rememberSaveable { mutableIntStateOf(0) }
     var confirmHome by rememberSaveable { mutableStateOf(false) }
@@ -58,11 +59,11 @@ fun ResourceTreeApp(app: ResourceTreeApplication, homeRequest: Int = 0, onHomeHa
         confirmButton = { TextButton(onClick = { returnHome() }) { Text(AppText.get(R.string.discard_return)) } },
         dismissButton = { TextButton(onClick = { confirmHome = false; onHomeHandled() }) { Text(AppText.get(R.string.keep_editing)) } }
     )
-    LaunchedEffect(pending?.token, current?.destination?.route, rules, homeRequest) {
+    LaunchedEffect(pending?.token, current?.destination?.route, rules, detectDouyin, homeRequest) {
         if (homeRequest != 0) return@LaunchedEffect
         val offered = pending ?: return@LaunchedEffect
         if (current?.destination?.route != "browser") return@LaunchedEffect
-        val draft = com.example.resouretree.domain.model.ClipboardDraftParser.parse(offered.text, offered.token, rules)
+        val draft = com.example.resouretree.domain.model.ClipboardDraftParser.parse(offered.sourceText, offered.token, rules, detectDouyin)
             ?: run { app.clipboardDrafts.clearPending(); return@LaunchedEffect }
         val target = if (draft.actionType == com.example.resouretree.domain.model.ActionType.OPEN_WEBVIEW) "" else try { app.appCatalog.resolveTarget(draft.targets) }
             catch (e: CancellationException) { throw e }

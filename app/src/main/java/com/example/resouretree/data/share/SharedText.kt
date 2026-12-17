@@ -4,6 +4,8 @@ import android.content.Intent
 import com.example.resouretree.domain.model.ActionType
 import com.example.resouretree.domain.model.biliLink
 import com.example.resouretree.domain.model.itemWebUrl
+import com.example.resouretree.domain.model.douyinShare
+import com.example.resouretree.domain.model.shortTitle
 
 sealed interface ShareInput {
     data class Draft(val name: String, val text: String, val url: String?) : ShareInput {
@@ -27,7 +29,8 @@ fun Intent.sharedText(): ShareInput {
         if (text.isNullOrBlank()) return ShareInput.Rejected(ShareFailure.RECEIVE_EMPTY)
         if (text.length > 100_000) return ShareInput.Rejected(ShareFailure.RECEIVE_TOO_LARGE)
 
-        val url = itemWebUrl(text)
+        val douyin = douyinShare(text)
+        val url = douyin?.url ?: itemWebUrl(text)
         val caption = if (url != null) text.substringBefore(url).trim() else ""
         val subject = sequenceOf(Intent.EXTRA_SUBJECT, Intent.EXTRA_TITLE)
             .mapNotNull { getCharSequenceExtra(it)?.toString()?.trim() }
@@ -35,8 +38,7 @@ fun Intent.sharedText(): ShareInput {
         val title = caption.ifBlank { subject }.ifBlank { text.trim() }
             .lineSequence().first().trim().removeSurrounding("【", "】").removeSuffix("-哔哩哔哩")
             .trim().ifBlank { url ?: text.trim() }
-        val end = title.offsetByCodePoints(0, minOf(80, title.codePointCount(0, title.length)))
-        return ShareInput.Draft(title.substring(0, end), text, url)
+        return ShareInput.Draft(douyin?.title ?: title.shortTitle(), douyin?.url ?: text, url)
     } catch (_: RuntimeException) {
         return ShareInput.Rejected(ShareFailure.RECEIVE_UNREADABLE)
     }

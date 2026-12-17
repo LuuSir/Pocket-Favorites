@@ -26,6 +26,7 @@ import java.util.UUID
 @Composable
 fun ClipboardRulesScreen(store: ClipboardRuleStore, onBack: () -> Unit) {
     val rules by store.rules.collectAsStateWithLifecycle()
+    val douyinEnabled by store.douyinEnabled.collectAsStateWithLifecycle()
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var deletingId by rememberSaveable { mutableStateOf<String?>(null) }
     if (editingId != null) {
@@ -41,6 +42,18 @@ fun ClipboardRulesScreen(store: ClipboardRuleStore, onBack: () -> Unit) {
     }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text(AppText.get(R.string.rules_intro), style = MaterialTheme.typography.bodyMedium) }
+            item {
+                OutlinedCard(Modifier.fillMaxWidth()) {
+                    ListItem(
+                        headlineContent = { Text(AppText.get(R.string.douyin_clipboard)) },
+                        supportingContent = { Text(AppText.get(R.string.douyin_clipboard_help)) },
+                        trailingContent = {
+                            Switch(checked = douyinEnabled, onCheckedChange = store::setDouyinEnabled,
+                                modifier = Modifier.testTag("douyin-clipboard"))
+                        }
+                    )
+                }
+            }
             items(rules, key = { it.id }) { rule ->
                 OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                     ListItem(headlineContent = { Text(rule.prefix, maxLines = 1, overflow = TextOverflow.Ellipsis) },
