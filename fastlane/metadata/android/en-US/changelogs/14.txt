@@ -1,0 +1,1 @@
+Save links and text from the Android share sheet. Extract video titles and URLs from copied Douyin messages. Try opening Bilibili videos in the app first, with a web fallback. Export a local log of sharing failures.

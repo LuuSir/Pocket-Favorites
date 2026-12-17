@@ -1,5 +1,11 @@
 # Pocket Favorites verification
 
+## 1.0.4 / 14 发布前验证
+
+- 188 项 JVM 与 Robolectric 测试通过，零跳过。已构建 Debug 和 AndroidTest APK。离线 Debug Lint 为 0 错误、26 个警告。干净 Release 构建和联网 Release Lint 通过，0 错误、37 个警告。
+- 抖音分享口令在悬浮窗和前台剪贴板路径上预填标题、单个 HTTPS 网址和应用内网页动作。测试还覆盖自定义规则、禁用开关、多链接与伪造域名。未连接 Android 真机，未验证抖音实际播放。
+- 已从 GitHub 下载并验证 1.0.3 正式 APK。发布校验正确拒绝调试包和错误证书。1.0.4 正式签名与发布状态以 Android Release 工作流和 GitHub Releases 为准。
+
 ## Shared release certificate and Android migration — 2026-11-18
 
 - 用户选择 GitHub 与 F-Droid 统一使用正式上游证书。包名为 `com.example.resouretree`，新证书 SHA-256 为 `847d2199dde6749649706f81e28b3e1cb1ad29308bd670a99c49cc7571236f35`。私钥和本机 DPAPI 密码文件仅保存在用户目录。发布脚本核验此指纹，F-Droid 通过 Binaries 和 AllowedAPKSigningKeys 验证同一个 GitHub APK。
