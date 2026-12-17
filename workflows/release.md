@@ -10,7 +10,47 @@
 
 On 1.0.2 and earlier, use Home → menu → Export JSON and verify that the file was saved outside the app. Save custom rules, settings and copies of attached media before uninstalling. Install 1.0.3 and use Home → menu → Import JSON, then verify your favorites and reattach media. JSON contains media references only.
 
-## 发布检查
+## GitHub Actions 签名与发布
+
+签名必须使用 1.0.3 的原密钥，证书 SHA-256 为 `847d2199dde6749649706f81e28b3e1cb1ad29308bd670a99c49cc7571236f35`。正式版和 Debug APK 签名不同。请勿卸载已有正式版来测试。
+
+### 首次配置
+
+在原 Windows 维护机用原账号登录。按 Win + R，打开 `%USERPROFILE%\.android\pocket-favorites-release\`。保留原密钥库及密码备份。不要向聊天、工单或 Git 提交私钥、密码或 Base64。
+
+在可信的仓库副本中检出最新 main，核对 [配置脚本](../scripts/configure_release_signing.py) 和 [发布工作流](../.github/workflows/android-release.yml)。安装 Python 3.9+、JDK 或 Android Studio、GitHub CLI。在仓库根目录的 PowerShell 执行下列命令。已登录时可以略过登录步骤。
+
+```powershell
+gh auth login --hostname github.com
+py -3 scripts/configure_release_signing.py
+```
+
+脚本会尝试查找目录中唯一的密钥库，也可以用 `--store "完整文件路径" --alias "实际别名"` 指定。可先加 `--check-only` 在本地核对证书。原有四个 `RESOURCETREE_SIGNING_*` 环境变量可继续用。未配置时交互输入别名和密码。DPAPI 文件须由原用户在本机解密，不能直接用作密码。若忘记别名，可用 JDK 的 `keytool -list -keystore "完整文件路径"` 查看。
+
+核对证书和目标仓库后，输入 `release`。脚本会在缺少时创建仅允许 main 分支部署的 `release` 环境，再通过 GitHub CLI 的标准输入加密写入四个 Secrets。已存在的环境保护策略不会被覆盖。设置前应限制能合并到 main 的账号，并可在 GitHub 中为 release 添加必需审阅人。
+
+也可以手动打开 [Settings → Environments](https://github.com/LuuSir/Pocket-Favorites/settings/environments)，创建 `release`。在 **Deployment branches and tags** 选择 **Selected branches and tags**，只添加分支 `main`。在 **Environment secrets** 里配置以下四项。
+
+| Secret | 值 |
+| --- | --- |
+| `RESOURCETREE_SIGNING_STORE_BASE64` | 原始密钥库文件的单行 Base64，保留原密钥库密码保护 |
+| `RESOURCETREE_SIGNING_STORE_PASSWORD` | 密钥库密码 |
+| `RESOURCETREE_SIGNING_ALIAS` | 私钥别名 |
+| `RESOURCETREE_SIGNING_KEY_PASSWORD` | 私钥密码，与库密码相同时仍须填写 |
+
+GitHub Environment 与 Codex Cloud 的密钥互不共享。Base64 仅用于编码。禁止提交编码结果或把密码写入命令参数。
+
+### 运行
+
+打开 [Actions → Android Release](https://github.com/LuuSir/Pocket-Favorites/actions/workflows/android-release.yml)，点 **Run workflow**，选择 `main`，标签对应版本，例如 `v1.0.4`，并准备同名的 `releases/v1.0.4.md`。
+
+- `build-only` 执行 Android 验证、干净 Release 构建和 Lint，产出未签名包，无需密钥。
+- `sign-only` 再用独立运行器签名并验证，产出正式签名的 APK 和 SHA-256，不创建标签和公开版本。首次接入建议先选此项。
+- `publish` 再次核验签名和摘要，确认远端 main 仍是本次提交，创建缺少的标签，上传 APK 和 SHA-256，核对 GitHub 返回的两个附件摘要，再公开 Release。不会覆盖已有的正式版。
+
+只有签名步骤能读取四个 Secrets，Gradle 与发布任务不接触私钥。发布任务单独授予 `contents: write`。留意保护规则可能要求人工批准部署或创建标签。
+
+## 本机发布检查
 
 1. 按 [命令速查](../reports/commands.md) 构建 Debug、运行本地测试并编译 AndroidTest；连接设备时执行真机回归。编译测试包与实际运行必须分别记录。
 2. 有真实数据的手机，更新前先运行只读快照：
