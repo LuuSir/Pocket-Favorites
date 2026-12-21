@@ -3,193 +3,209 @@ package com.example.resouretree.overlay
 import com.example.resouretree.domain.model.WheelEntry
 import kotlin.math.*
 
-/** All coordinates are local to the wheel window, in pixels. Angles increase from top to bottom. */
+/** Local pixels. The x and y axes point into the chosen quadrant, away from the bubble. */
 internal class WheelLayout(
-    private val width: Float, height: Float, val x: Float, val y: Float, private val density: Float, buttonRadius: Float
+    width: Float, height: Float, anchorX: Float, anchorY: Float, val density: Float, buttonRadius: Float
 ) {
+    val hub = max(26 * density, buttonRadius + density)
+    val x = anchorX.coerceIn(min(hub, width / 2), max(width - hub, width / 2))
+    val y = anchorY.coerceIn(min(hub, height / 2), max(height - hub, height / 2))
     val side = if (x >= width / 2) -1 else 1
     private val horizontal = max(x, width - x)
-    private val vertical = max(y, height - y)
-    val captionBeside = vertical < 282 * density && horizontal - 158 * density > vertical - 112 * density
-    private val available = if (captionBeside) horizontal - 158 * density else vertical - 112 * density
-    val outer = minOf(178 * density, horizontal - 9 * density, height / 2 - 9 * density, available).coerceAtLeast(1f)
-    val inner = max(38 * density, buttonRadius + 6 * density)
-    val usable = outer - inner >= 72 * density
-    val back = inner + (outer - inner) * .18f
-    val enter = outer - (outer - inner) * .15f
-    val middle = (enter + back) / 2
-    val margin = (enter - back) * .24f
-    private fun reach(distance: Float) = asin(((distance - 8 * density) / outer).coerceIn(0f, 1f))
-    private fun angleLimit(distance: Float) = if (distance < outer + 8 * density) reach(distance)
-        else (PI / 2).toFloat() + reach(minOf(x, width - x))
-    private val up = angleLimit(y)
-    val span = minOf(2.86f, up + angleLimit(height - y))
-    val start = (-span / 2).coerceIn(-up, (angleLimit(height - y) - span).coerceAtLeast(-up))
-    // Keep the list slot at the end, shrinking the page near corners rather than shrinking hit targets.
-    val pageSize = ((span * middle / (48 * density)).toInt() - 1).coerceIn(1, 4)
+    private val target = min(252 * density, horizontal - 8 * density)
+    // Prefer the lower quadrant. Mirror vertically only when the fan would hit the bottom.
+    val down = if (height - y >= target + 8 * density || y <= height / 2) 1 else -1
+    private val vertical = if (down > 0) height - y else y
+    private val captionBehind = height - vertical >= hub + 112 * density
+    private val captionBeside = !captionBehind && horizontal - 180 * density > vertical - 112 * density
+    val outer = minOf(target, horizontal - (if (captionBeside) 180 else 8) * density,
+        vertical - (if (captionBeside || captionBehind) 8 else 112) * density).coerceAtLeast(1f)
+    val inner = max(43 * density, hub + 8 * density)
+    val usable = outer - inner >= 88 * density
+    val middle = inner + (outer - inner) * .59f
+    val enter = inner + (outer - inner) * .82f
+    val swipe = (outer * .35f).coerceIn(52 * density, 90 * density)
+    val captionWidth = if (captionBeside) min(370 * density, horizontal - outer - 20 * density)
+        else min(440 * density, width - 20 * density)
+    val captionX = if (!captionBeside) width / 2 else if (side > 0) width - captionWidth / 2 - 10 * density
+        else captionWidth / 2 + 10 * density
+    val captionY = if (captionBeside) height / 2 else if (captionBehind == (down > 0)) 56 * density else height - 56 * density
+
+    fun inCaption(px: Float, py: Float) =
+        abs(px - captionX) <= captionWidth / 2 && abs(py - captionY) <= 48 * density
+
+    fun radius(px: Float, py: Float) = hypot(px - x, py - y)
+    fun angle(offset: Float) = CENTER + side * down * offset * STEP
+    fun pointX(a: Float, r: Float) = x + side * r * cos(a)
+    fun pointY(a: Float, r: Float) = y + down * r * sin(a)
+
+    /** Offsets are in collection order, so a counterclockwise swipe always advances. */
+    fun hit(px: Float, py: Float): Int? {
+        if (radius(px, py) !in inner..outer) return null
+        val a = atan2((py - y) * down, (px - x) * side)
+        if (a !in 0f..(2 * CENTER)) return null
+        return when {
+            a < CENTER / 2 -> -side * down
+            a > CENTER * 1.5f -> side * down
+            else -> 0
+        }
+    }
+
+    companion object {
+        const val CENTER = 0.7853982f // 45 degrees
+        const val STEP = 0.5890486f // 33.75 degrees between centers
+    }
 }
 
 internal sealed interface WheelChoice {
+    data object Stay : WheelChoice
+    data object Close : WheelChoice
     data class ListFolder(val id: String?, val focusId: String? = null) : WheelChoice
     data class Execute(val item: WheelEntry) : WheelChoice
 }
 
-/** One immutable snapshot per press. Only the blue arc interprets a circular swipe as paging. */
+/** One snapshot per opening. A level change consumes the rest of the stroke, including UP. */
 internal class WheelMenu(
     val layout: WheelLayout,
     private val children: Map<String?, List<WheelEntry>>
 ) {
-    private data class Level(val folder: WheelEntry?, var page: Int = 0)
+    private data class Level(val folder: WheelEntry?, var index: Int = 0)
     private val levels = mutableListOf(Level(null))
-    private val current get() = levels.last()
-    val folder get() = current.folder
+    private val level get() = levels.last()
+    val folder get() = level.folder
+    val childCount get() = children[center?.id]?.size ?: 0
     val atRoot get() = levels.size == 1
-    val page get() = current.page
-    val pageCount get() = max(1, (rows.size + layout.pageSize - 1) / layout.pageSize)
     val rows get() = children[folder?.id].orEmpty()
-    val offset get() = page * layout.pageSize
-    fun slotsOn(index: Int) = min(layout.pageSize, rows.size - index * layout.pageSize) + 1
-    val slots get() = slotsOn(page)
-    val step get() = layout.span / slots
-    var selected = -1
-        private set
-    val onList get() = selected == slots - 1
-    fun item(slot: Int): WheelEntry? = if (slot in 0 until slots - 1) rows[offset + slot] else null
-    fun angle(slot: Int) = layout.start + step * (slot + .5f)
-
-    fun choice(): WheelChoice? {
-        if (onList) return WheelChoice.ListFolder(folder?.id)
-        val row = item(selected) ?: return null
-        return if (row.folder) WheelChoice.ListFolder(row.id) else WheelChoice.Execute(row)
+    private fun wrap(i: Int) = Math.floorMod(i, max(1, rows.size))
+    private var travel = 0f
+    val index get() = wrap(level.index + travel.roundToInt())
+    val drag get() = travel - travel.roundToInt()
+    val center get() = rows.getOrNull(index)
+    fun item(offset: Int): WheelEntry? {
+        // Never duplicate the same favorite to fill an empty preview.
+        if (offset != 0 && (rows.size < 2 || rows.size == 2 && index + offset !in rows.indices)) return null
+        return rows.getOrNull(wrap(index + offset))
     }
 
-    // Separate the paging arc from both the green return band and the item labels.
-    val trackStart get() = if (atRoot) layout.inner else layout.back
-    val trackEnd get() = layout.back + (layout.enter - layout.back) * (if (atRoot) .14f else .29f)
-    val trackRadius get() = (trackStart + trackEnd) / 2
-    val turnAngle = min(.8f, layout.span * .4f)
-    private var originAngle: Float? = null
-    val onTrack get() = originAngle != null
-    var drag = 0f
-        private set
-    // Keep the physical direction even across page 1 and when there are exactly two pages.
-    var pageTurn = 0
+    private enum class Mode { REACH, TAP, RADIAL, SCROLL, LOCKED }
+    private var mode = Mode.REACH
+    private var startX = layout.x
+    private var startY = layout.y
+    private var target: Int? = null
+    private var fromHub = true
+    private var circular = false
+    private var movingAtDown = false
+    private val slop = 9 * layout.density
+    var settleFrom = 0f
         private set
 
-    private fun leaveTrack() {
-        drag = 0f
-        originAngle = null
+    private fun hit(x: Float, y: Float) = layout.hit(x, y)?.takeIf { item(it) != null }
+    private fun anchor(x: Float, y: Float, offset: Int?) {
+        startX = x
+        startY = y
+        target = offset
+        mode = Mode.TAP
     }
 
-    private fun turn(direction: Int) {
-        pageTurn = direction
-        current.page = (page + direction + pageCount) % pageCount
+    fun begin(x: Float, y: Float, moving: Boolean = false) {
+        movingAtDown = moving
+        fromHub = layout.radius(x, y) < layout.inner
+        anchor(x, y, hit(x, y))
     }
 
-    private fun rotate(angle: Float): Boolean {
-        selected = -1
-        armed = -1
-        val origin = originAngle
-        if (origin == null) {
-            originAngle = angle
-            return false
-        }
-        // Screen Y increases downwards. Undo the fan's mirror for clockwise motion on the right.
-        val sweep = (angle - origin) * layout.side
-        val slop = .09f
-        if (abs(sweep) < turnAngle) {
-            drag = if (abs(sweep) <= slop) 0f else sign(sweep) * .5f * (abs(sweep) - slop) / (turnAngle - slop)
-            return false
-        }
-        turn(if (sweep > 0) 1 else -1)
-        originAngle = angle
-        drag = 0f
-        return true
+    private fun enter() {
+        val row = center ?: return
+        if (!row.folder) return
+        levels.add(Level(row))
+        mode = Mode.LOCKED
     }
 
-    private var lastRadius = 0f
-    private var armed = -1
-    private var canReturn = false
-    private var enteredAt: Float? = null
-    private var returning = false
-
-    private fun pick(angle: Float): Int {
-        if (angle < layout.start || angle > layout.start + layout.span) return -1
-        if (selected >= 0 && abs(angle - this.angle(selected)) < step / 2 + .04f) return selected
-        return ((angle - layout.start) / step).toInt().coerceAtMost(slots - 1)
+    private fun back() {
+        if (!atRoot) levels.removeAt(levels.lastIndex)
+        mode = Mode.LOCKED
     }
 
-    /** True only on a level/page change, for haptics. No timers run inside the menu. */
-    fun move(x: Float, y: Float): Boolean {
-        pageTurn = 0
-        val dx = (x - layout.x) * layout.side
-        val dy = y - layout.y
-        val radius = hypot(dx, dy)
-        val angle = atan2(dy, dx)
-        // Android can coalesce a quick stroke into a single MOVE across the whole band.
-        if (lastRadius <= layout.inner && radius >= layout.enter && radius <= layout.outer + layout.margin) {
-            update(layout.middle, angle)
+    fun move(x: Float, y: Float) {
+        if (mode == Mode.LOCKED) return
+        val dx = x - startX
+        val dy = y - startY
+        val distance = hypot(dx, dy)
+        val radius = layout.radius(x, y)
+        if (mode == Mode.TAP && distance <= slop) return
+        if (mode == Mode.TAP && fromHub && target == null) mode = Mode.REACH
+        if (mode == Mode.REACH) {
+            val offset = hit(x, y) ?: return
+            if (offset == 0 && radius >= layout.enter && center?.folder == true) enter()
+            else anchor(x, y, offset)
+            return
         }
-        return update(radius, angle)
+        val first = layout.radius(startX, startY)
+        if (mode == Mode.TAP) {
+            if (target == null && !(rows.isEmpty() && layout.hit(startX, startY) == 0)) {
+                mode = Mode.LOCKED
+                return
+            }
+            val ux = (startX - layout.x) / first
+            val uy = (startY - layout.y) / first
+            val radial = ux * dx + uy * dy
+            // Vertical scrolling takes priority over a nearly vertical push.
+            val push = abs(radial) > distance * .895f && abs(dx) > abs(dy) * .32f
+            mode = if (push && (fromHub || radial < 0 && !atRoot || radial > 0 && target == 0 && center?.folder == true))
+                Mode.RADIAL else Mode.SCROLL
+            circular = abs(dx) > abs(dy) * .27f && abs(ux * dy - uy * dx) > distance * .78f
+        }
+        if (mode == Mode.RADIAL) {
+            val threshold = min(46 * layout.density, (layout.outer - layout.inner) * .24f)
+            when {
+                radius <= first - threshold && !atRoot -> back()
+                target == 0 && (radius >= layout.enter && first < layout.enter || !fromHub && radius >= first + threshold) -> enter()
+            }
+        } else if (mode == Mode.SCROLL && rows.size > 1) {
+            val straight = -layout.side * dy / layout.swipe
+            val a = atan2(startY - layout.y, startX - layout.x) - atan2(y - layout.y, x - layout.x)
+            val arc = atan2(sin(a), cos(a)) / WheelLayout.STEP
+            if (!circular && abs(dx) > abs(dy) * .35f && abs(radius - first) < first * .16f && abs(arc) > .12f)
+                circular = true
+            if (abs(dy) > abs(dx) * 3.5f) circular = false
+            if (!circular) travel = straight
+            else if (radius >= layout.inner) travel = arc
+        }
     }
 
-    private fun update(radius: Float, angle: Float): Boolean {
-        val previous = lastRadius
-        lastRadius = radius
-        val slot = pick(angle)
-        // A little radial hysteresis lets a thumb follow the arc without repeatedly losing its grip.
-        val tolerance = if (onTrack) layout.margin * .24f else 0f
-        if (pageCount > 1 && slot >= 0 && radius > layout.inner &&
-            radius > trackStart - tolerance && radius <= trackEnd + tolerance) {
-            enteredAt = null
-            returning = false
-            canReturn = !atRoot
-            return rotate(angle)
+    fun release(x: Float, y: Float): WheelChoice {
+        move(x, y)
+        settleFrom = 0f
+        if (mode == Mode.SCROLL) {
+            settleFrom = drag
+            level.index = index
+            travel = 0f
+            return WheelChoice.Stay
         }
-        val wasOnTrack = onTrack
-        leaveTrack()
-        if (!atRoot && canReturn && (previous > layout.back || wasOnTrack) && radius <= layout.back &&
-            (slot >= 0 || radius <= layout.inner)) {
-            levels.removeAt(levels.lastIndex)
-            resetSelection(null)
-            return true
+        if (mode != Mode.TAP && !(mode == Mode.RADIAL && fromHub)) return WheelChoice.Stay
+        if (target == null) {
+            if (fromHub) {
+                if (atRoot) return WheelChoice.Close
+                back()
+                return WheelChoice.Stay
+            }
+            if (layout.inCaption(startX, startY) && layout.inCaption(x, y))
+                return WheelChoice.ListFolder(folder?.id)
+            if (rows.isEmpty() && layout.hit(x, y) == 0) return WheelChoice.ListFolder(folder?.id)
+            return WheelChoice.Close
         }
-        if (radius <= layout.inner || slot < 0 || radius > layout.outer + layout.margin) {
-            selected = -1
-            armed = -1
-            return false
+        val offset = hit(x, y)
+        if (offset == null || offset != target) return WheelChoice.Stay
+        if (offset != 0) {
+            level.index = wrap(index + offset)
+            settleFrom = -offset.toFloat()
+            return WheelChoice.Stay
         }
-        // After switching, an unmoving finger must not select the entry that just appeared under it.
-        enteredAt?.let {
-            if (radius > layout.enter - layout.margin && abs(angle - it) < .20f) return false
-            enteredAt = null
+        if (movingAtDown) return WheelChoice.Stay
+        val row = center ?: return WheelChoice.Stay
+        if (row.folder) {
+            enter()
+            return WheelChoice.Stay
         }
-        if (returning && radius < layout.back + layout.margin) return false
-        returning = false
-        if (!atRoot && radius <= layout.back) {
-            selected = -1
-            return false
-        }
-        if (radius >= layout.back + layout.margin) canReturn = !atRoot
-        if (armed != slot) armed = -1
-        val row = item(slot)
-        val canPush = row?.folder == true || (row == null && pageCount > 1)
-        if (canPush && radius >= layout.enter && previous < layout.enter && armed == slot) {
-            if (row == null) turn(1)
-            else levels.add(Level(row))
-            resetSelection(angle)
-            return true
-        }
-        if (canPush && radius in layout.back..(layout.enter - layout.margin)) armed = slot
-        selected = slot
-        return false
-    }
-
-    private fun resetSelection(outwardAngle: Float?) {
-        enteredAt = outwardAngle
-        returning = outwardAngle == null
-        selected = -1
-        armed = -1
-        canReturn = !atRoot && !returning
+        return WheelChoice.Execute(row)
     }
 }

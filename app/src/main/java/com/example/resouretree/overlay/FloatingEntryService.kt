@@ -47,7 +47,7 @@ class FloatingEntryService : Service() {
     private val settings by lazy { FloatingEntrySettings(this) }
     private val sizeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == FloatingEntrySettings.KEY_SIZE || key == FloatingEntrySettings.KEY_WHEEL) {
-            touch?.cancel()
+            cancelGesture()
             if (key == FloatingEntrySettings.KEY_SIZE) resizeBubble()
             bubble?.contentDescription = buttonDescription()
         }
@@ -58,10 +58,16 @@ class FloatingEntryService : Service() {
     private var touch: FloatingEntryTouchListener? = null
     private val overlayReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            touch?.cancel()
+            cancelGesture()
             if (intent.action == AppLanguages.ACTION_CHANGED) refreshLanguage()
         }
     }
+    // A pinned wheel can outlive the button's touch stream.
+    private fun cancelGesture() {
+        touch?.cancel()
+        wheel?.cancel()
+    }
+
     private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -74,7 +80,7 @@ class FloatingEntryService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP || !Settings.canDrawOverlays(this)) {
-            touch?.cancel()
+            cancelGesture()
             stopSelf(); return START_NOT_STICKY
         }
         if (bubble != null) return START_NOT_STICKY
@@ -118,7 +124,9 @@ class FloatingEntryService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.LEFT
-            x = prefs.getInt("x", dp(12)); y = prefs.getInt("y", dp(180))
+            val initialX = if (settings.wheelEnabled) resources.displayMetrics.widthPixels - width - dp(12) else dp(12)
+            x = prefs.getInt("x", initialX)
+            y = prefs.getInt("y", dp(180))
         }
         clamp(params)
         val view = ImageView(this).apply {
@@ -126,7 +134,7 @@ class FloatingEntryService : Service() {
             scaleType = ImageView.ScaleType.FIT_CENTER
             isClickable = true
             contentDescription = buttonDescription()
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.rgb(255, 241, 219)) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.rgb(255, 225, 195)) }
             elevation = dp(6).toFloat()
             setOnClickListener {
                 try { startActivity(captureIntent(this@FloatingEntryService)) }
@@ -165,14 +173,14 @@ class FloatingEntryService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        touch?.cancel()
+        cancelGesture()
         refreshLanguage()
         val view = bubble ?: return
         layout?.let { clamp(it); runCatching { windows.updateViewLayout(view, it) } }
     }
 
     override fun onDestroy() {
-        touch?.cancel(); touch = null
+        cancelGesture(); touch = null
         wheel?.destroy(); wheel = null
         prefs.unregisterOnSharedPreferenceChangeListener(sizeListener)
         unregisterReceiver(overlayReceiver)

@@ -131,6 +131,49 @@ class FloatingEntryServiceTest {
         } finally { controller.destroy() }
     }
 
+    @Test fun releasedWheelReceivesTheNextTapAndSettingsAndScreenOffDismissIt() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val controller = Robolectric.buildService(FloatingEntryService::class.java).create()
+        val service = controller.get()
+        val settings = FloatingEntrySettings(service)
+        val main = shadowOf(Looper.getMainLooper())
+        settings.wheelEnabled = true
+        try {
+            service.onStartCommand(Intent(), 0, 1)
+            val button = requireNotNull(bubble(service))
+            val wheel = FloatingEntryService::class.java.getDeclaredField("wheel")
+                .apply { isAccessible = true }.get(service) as WheelController
+            val field = WheelController::class.java.getDeclaredField("view").apply { isAccessible = true }
+            fun touch(view: android.view.View, action: Int, x: Float, y: Float) {
+                MotionEvent.obtain(0, 0, action, x, y, 0).also { view.dispatchTouchEvent(it); it.recycle() }
+            }
+            fun hold(): WheelView {
+                touch(button, MotionEvent.ACTION_DOWN, 24f, 24f)
+                main.idleFor(java.time.Duration.ofMillis(ViewConfiguration.getLongPressTimeout() + 50L))
+                touch(button, MotionEvent.ACTION_UP, 24f, 24f)
+                val pinned = field.get(wheel) as WheelView
+                val params = pinned.layoutParams as WindowManager.LayoutParams
+                assertEquals(0, params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+                assertTrue(params.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+                assertTrue(params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0)
+                return pinned
+            }
+            val pinned = hold()
+            touch(pinned, MotionEvent.ACTION_DOWN, 2f, 2f)
+            touch(pinned, MotionEvent.ACTION_UP, 2f, 2f)
+            assertNull(field.get(wheel))
+            hold()
+            service.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+            main.idle()
+            assertNull(field.get(wheel))
+            hold()
+            settings.wheelEnabled = false
+            main.idle()
+            assertNull(field.get(wheel))
+            assertNull(shadowOf(service).nextStartedActivity)
+        } finally { controller.destroy() }
+    }
+
     @Test fun oldLockIsIgnoredAndHoldingCanDragWithoutLaunching() {
         ShadowSettings.setCanDrawOverlays(true)
         val controller = Robolectric.buildService(FloatingEntryService::class.java).create()
