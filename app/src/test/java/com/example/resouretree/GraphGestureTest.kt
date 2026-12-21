@@ -1,6 +1,10 @@
 package com.example.resouretree
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
@@ -23,6 +27,21 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GraphGestureTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    @Test fun firstFolderArrivingAfterTheEmptyGraphFitsOnAShortScreen() {
+        val rows = mutableStateOf(emptyList<ResourceNode>())
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.height(300.dp)) { ResourceGraphView(rows.value, null, false, true) {} }
+            }
+        }
+        compose.waitUntil(15000) { compose.onAllNodesWithTag("graph-root").fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnIdle { rows.value = listOf(ResourceNode("new", null, NodeType.FOLDER, "新目录")) }
+        compose.waitUntil(15000) { compose.onAllNodesWithText("1 个节点").fetchSemanticsNodes().isNotEmpty() }
+        compose.mainClock.advanceTimeBy(650)
+        compose.waitForIdle()
+        compose.onNodeWithTag("graph-node-new").assertIsDisplayed()
+    }
+
     @Test fun panAndPinchDoNotExecuteItemsAndTransformedTapDoes() {
         val item = ResourceNode("text", null, NodeType.ITEM, "随手收集", content = ResourceContent(text = "hello"), action = ResourceAction(ActionType.COPY))
         var clicked: ResourceNode? = null

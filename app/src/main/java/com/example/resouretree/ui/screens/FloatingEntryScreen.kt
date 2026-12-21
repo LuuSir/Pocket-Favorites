@@ -35,8 +35,10 @@ fun FloatingEntryScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val settings = remember(context) { FloatingEntrySettings(context) }
     var sizeDp by remember(settings) { mutableIntStateOf(settings.sizeDp) }
+    var wheelEnabled by remember(settings) { mutableStateOf(settings.wheelEnabled) }
     DisposableEffect(settings) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == FloatingEntrySettings.KEY_WHEEL) wheelEnabled = settings.wheelEnabled
             if (key == FloatingEntrySettings.KEY_SIZE) sizeDp = settings.sizeDp
         }
         settings.preferences.registerOnSharedPreferenceChangeListener(listener)
@@ -92,6 +94,18 @@ fun FloatingEntryScreen(onBack: () -> Unit) {
                 Text(AppText.get(R.string.large), style = MaterialTheme.typography.labelSmall)
             }
             Text(AppText.get(R.string.size_help), style = MaterialTheme.typography.bodySmall)
+            OutlinedCard {
+                ListItem(
+                    headlineContent = { Text(AppText.get(R.string.wheel_toggle)) },
+                    supportingContent = { Text(AppText.get(R.string.wheel_help)) },
+                    trailingContent = {
+                        Switch(checked = wheelEnabled, onCheckedChange = { settings.wheelEnabled = it },
+                            modifier = Modifier.semantics { contentDescription = AppText.get(R.string.wheel_toggle) })
+                    }
+                )
+                if (wheelEnabled) Text(AppText.get(R.string.wheel_pages), Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodyMedium)
+            }
             (error ?: serviceError)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(onClick = {
                 error = null

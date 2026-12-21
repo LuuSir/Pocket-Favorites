@@ -26,7 +26,11 @@ class FloatingEntrySizeTest {
         compose.waitUntil(15000) { compose.waitForIdle(); compose.onAllNodesWithText("悬浮按钮大小：84 dp").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("恢复默认大小").performClick()
         assertEquals(56, FloatingEntrySettings(compose.activity).sizeDp)
+        compose.onNodeWithContentDescription("长按打开轮盘").performScrollTo().assertIsOff().performClick()
+        assertTrue(FloatingEntrySettings(compose.activity).wheelEnabled)
+        compose.onNodeWithContentDescription("长按打开轮盘").assertIsOn().performClick()
         val settings = FloatingEntrySettings(compose.activity)
+        assertFalse(settings.wheelEnabled)
         settings.preferences.edit().putInt("x", 123).putInt("y", 45).apply()
         assertEquals(36, settings.setSize(-100f))
         assertEquals(96, settings.setSize(1000f))

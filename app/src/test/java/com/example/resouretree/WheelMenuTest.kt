@@ -1,0 +1,128 @@
+package com.example.resouretree
+
+import com.example.resouretree.domain.model.*
+import com.example.resouretree.overlay.*
+import org.junit.Assert.*
+import org.junit.Test
+import kotlin.math.*
+
+class WheelMenuTest {
+    private val screen = WheelLayout(390f, 844f, 346f, 454f, 1f, 28f)
+
+    private fun entry(id: String, parent: String? = null, folder: Boolean = true) =
+        WheelEntry(id, parent, if (folder) NodeType.FOLDER else NodeType.ITEM, "same prefix $id", ActionType.COPY, 0)
+
+    private fun WheelMenu.slide(slot: Int, radius: Float = layout.middle): Boolean {
+        val a = angle(slot)
+        return move(layout.x + layout.side * cos(a) * radius, layout.y + sin(a) * radius)
+    }
+
+    private fun WheelMenu.push(slot: Int) {
+        slide(slot)
+        assertTrue(slide(slot, layout.enter + 5))
+        assertNull(choice())
+    }
+
+    @Test fun allSiblingCountsIncludeEveryIdExactlyOnceAndCycleToPageOne() {
+        for (count in listOf(0, 1, 4, 5, 10, 11, 13, 101, 1025)) {
+            val entries = List(count) { entry(it.toString()) }
+            for (geometry in listOf(screen, WheelLayout(320f, 480f, 22f, 22f, 1f, 18f))) {
+                val wheel = WheelMenu(geometry, mapOf(null to entries))
+                val ids = mutableListOf<String>()
+                repeat(wheel.pageCount) { page ->
+                    assertEquals(page, wheel.page)
+                    assertTrue(wheel.slots in 1..5)
+                    for (slot in 0 until wheel.slots - 1) {
+                        wheel.slide(slot)
+                        ids.add((wheel.choice() as WheelChoice.ListFolder).id!!)
+                    }
+                    wheel.slide(wheel.slots - 1)
+                    assertEquals(WheelChoice.ListFolder(null), wheel.choice())
+                    if (wheel.pageCount > 1) wheel.push(wheel.slots - 1)
+                }
+                assertEquals(0, wheel.page)
+                assertEquals(entries.map { it.id }, ids)
+            }
+        }
+    }
+
+    @Test fun returningRestoresParentPageAndHoldingDoesNotJumpOrExecute() {
+        val menu = WheelMenu(screen, (List(13) { entry("f$it") } +
+            listOf(entry("sub", "f12"), entry("target", "sub", false))).groupBy { it.parentId })
+        assertEquals(4, menu.layout.pageSize)
+        repeat(3) { menu.push(menu.slots - 1) }
+        assertEquals(3, menu.page)
+        menu.push(0)
+        assertEquals("f12", menu.folder?.id)
+        repeat(20) { menu.slide(0, screen.enter + 3) }
+        assertNull(menu.choice())
+        menu.push(0)
+        menu.slide(0)
+        assertEquals("target", (menu.choice() as WheelChoice.Execute).item.id)
+        assertFalse(menu.slide(0, screen.outer))
+        assertTrue(menu.slide(0, screen.back - 3))
+        repeat(10) { menu.slide(0, screen.back - 4) }
+        assertEquals("f12", menu.folder?.id)
+        assertNull(menu.choice())
+        menu.slide(0)
+        assertTrue(menu.slide(0, screen.back - 3))
+        assertTrue(menu.atRoot)
+        assertEquals(3, menu.page)
+        assertNull(menu.choice())
+        menu.move(screen.x, screen.y)
+        assertNull(menu.choice())
+    }
+
+    @Test fun folderChangesRequireOutwardMotionAndEmptyFolderCanBeLeft() {
+        val menu = WheelMenu(screen, mapOf(null to listOf(entry("A"), entry("B"))))
+        menu.slide(0)
+        repeat(10) { menu.slide(0, screen.enter - 2) }
+        assertEquals(WheelChoice.ListFolder("A"), menu.choice())
+        assertFalse(menu.slide(1, screen.enter + 3))
+        assertTrue(menu.atRoot)
+        menu.push(1)
+        assertEquals(1, menu.slots)
+        assertEquals("B", menu.folder?.id)
+        menu.slide(0)
+        assertTrue(menu.slide(0, screen.back - 1))
+        assertTrue(menu.atRoot)
+        assertNull(menu.choice())
+    }
+
+    @Test fun edgeGeometryAndMirroredHitsStayInsideTheWindow() {
+        for ((w, h) in listOf(320f to 480f, 412f to 915f, 780f to 360f, 1080f to 2400f)) {
+            val density = if (h > 1000) 3f else 1f
+            for (r in listOf(18f * density, 48f * density)) {
+                for (x in listOf(r, w / 2, w - r)) for (y in listOf(r, h / 2, h - r)) {
+                    val g = WheelLayout(w, h, x, y, density, r)
+                    assertTrue(g.usable)
+                    val m = WheelMenu(g, mapOf(null to List(18) { entry("node$it") }))
+                    for (i in 0..100) {
+                        val angle = g.start + g.span * i / 100
+                        assertTrue(x + cos(angle) * g.outer * g.side in 0f..w)
+                        assertTrue(y + sin(angle) * g.outer in 0f..h)
+                    }
+                    repeat(m.slots) { m.slide(it); assertEquals(it, m.selected) }
+                    m.slide(0)
+                    assertTrue(m.slide(0, g.outer))
+                    assertEquals("node0", m.folder?.id)
+                }
+            }
+        }
+    }
+
+    @Test fun releaseOutsideAndChangedDataDoNotSelectByIndex() {
+        val a = entry("id", folder = false)
+        val b = a.copy(id = "id2")
+        val menu = WheelMenu(screen, mapOf(null to listOf(a, b)))
+        menu.slide(1)
+        assertEquals(WheelChoice.Execute(b), menu.choice())
+        menu.slide(1, screen.outer * 2)
+        assertNull(menu.choice())
+        val original = ResourceNode(a.id, a.parentId, a.type, a.name, updatedAt = 0, action = ResourceAction(ActionType.COPY))
+        assertTrue(a.matches(original))
+        assertFalse(b.matches(original))
+        assertFalse(a.matches(original.copy(updatedAt = 1)))
+        assertFalse(a.matches(original.copy(parentId = "another")))
+    }
+}

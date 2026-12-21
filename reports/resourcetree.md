@@ -1,5 +1,11 @@
 # Pocket Favorites verification
 
+## 1.0.5 / 15 悬浮轮盘试用
+
+- 分页测试按 ID 和顺序遍历 0、1、4、5、10、11、13、101、1,025 个同级节点，覆盖末页循环、二级以上目录、返回原页、左右贴边和屏幕四角。
+- 在 Robolectric 中用 Android Canvas 渲染 13 个同级条目和长标题。用 Room 和 Compose 检查搜索、标题展开、列表重建和删除后拒绝执行。长按过程中关闭开关会清理浮层。
+- 本地离线 Debug lint 为 0 错误、21 个警告。未连接 Android 真机。试用时重点检查长按与拖动的分界、贴边外推、内收返回和从其他应用上方打开收藏。签名试用包使用 [private-test](../workflows/release.md#单独交付试用包) 流程。
+
 ## 1.0.4 / 14 发布前验证
 
 - 188 项 JVM 与 Robolectric 测试通过，零跳过。已构建 Debug 和 AndroidTest APK。离线 Debug Lint 为 0 错误、26 个警告。干净 Release 构建和联网 Release Lint 通过，0 错误、37 个警告。

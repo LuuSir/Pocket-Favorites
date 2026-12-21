@@ -18,6 +18,7 @@ class NodeRepository(private val database: ResourceDatabase, private val codec: 
     val folders = dao.observeFolders().map { rows -> rows.map { it.toDomain() } }
     fun children(parentId: String?) = dao.getChildren(parentId).map { rows -> rows.map { it.toDomain() } }
     fun search(query: String) = dao.searchItems(query).map { rows -> rows.map { it.toDomain() } }
+    suspend fun wheelEntries() = dao.wheelEntries()
     suspend fun node(id: String) = dao.getNode(id)?.toDomain()
 
     suspend fun initialize() = database.withTransaction {

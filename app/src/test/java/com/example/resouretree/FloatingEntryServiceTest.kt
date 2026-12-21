@@ -8,6 +8,8 @@ import android.view.WindowManager
 import android.os.Looper
 import android.view.ViewConfiguration
 import com.example.resouretree.overlay.FloatingEntrySettings
+import com.example.resouretree.overlay.WheelController
+import com.example.resouretree.overlay.WheelView
 import com.example.resouretree.overlay.FloatingEntryService
 import org.junit.Assert.*
 import org.junit.Test
@@ -93,6 +95,40 @@ class FloatingEntryServiceTest {
         } finally { controller.destroy() }
         assertNull(bubble(service))
         assertFalse(FloatingEntryService.running.value)
+    }
+
+    @Test fun enabledHoldAddsOnlyADrawingWindowAndDisablingMidGestureRemovesIt() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val controller = Robolectric.buildService(FloatingEntryService::class.java).create()
+        val service = controller.get()
+        val settings = FloatingEntrySettings(service)
+        val main = shadowOf(Looper.getMainLooper())
+        settings.wheelEnabled = true
+        try {
+            service.onStartCommand(Intent(), 0, 1)
+            val button = requireNotNull(bubble(service))
+            val wheel = FloatingEntryService::class.java.getDeclaredField("wheel")
+                .apply { isAccessible = true }.get(service) as WheelController
+            val field = WheelController::class.java.getDeclaredField("view").apply { isAccessible = true }
+            fun touch(action: Int) {
+                MotionEvent.obtain(0, 0, action, 24f, 24f, 0).also { button.dispatchTouchEvent(it); it.recycle() }
+            }
+            touch(MotionEvent.ACTION_DOWN)
+            main.idleFor(java.time.Duration.ofMillis(ViewConfiguration.getLongPressTimeout() + 50L))
+            val menu = field.get(wheel) as WheelView
+            val params = menu.layoutParams as WindowManager.LayoutParams
+            assertTrue(params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
+            assertTrue(params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0)
+            assertTrue(params.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+            settings.wheelEnabled = false
+            main.idle()
+            assertNull(field.get(wheel))
+            touch(MotionEvent.ACTION_UP)
+            assertNull(shadowOf(service).nextStartedActivity)
+            touch(MotionEvent.ACTION_DOWN)
+            touch(MotionEvent.ACTION_UP)
+            assertEquals(ClipboardCaptureActivity::class.java.name, shadowOf(service).nextStartedActivity.component?.className)
+        } finally { controller.destroy() }
     }
 
     @Test fun oldLockIsIgnoredAndHoldingCanDragWithoutLaunching() {
