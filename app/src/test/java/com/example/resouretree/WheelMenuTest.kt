@@ -30,6 +30,42 @@ class WheelMenuTest {
         return move(layout.x + radius * cos(angle), layout.y + radius * sin(angle))
     }
 
+    @Test fun smallBubbleKeepsTheDefaultTargetsAndAllSizesCanTurnAndSelect() {
+        val entries = mapOf<String?, List<WheelEntry>>(null to List(13) { entry("$it", folder = false) })
+        for (density in listOf(1f, 2.625f, 3.5f)) {
+            val width = 360 * density
+            val height = 740 * density
+            for (dp in FloatingEntrySettings.MIN_SIZE..FloatingEntrySettings.MAX_SIZE step 4) {
+                val radius = (dp * density).roundToInt() / 2f
+                for (x in listOf(radius, width - radius)) for (y in listOf(radius, height / 2, height - radius)) {
+                    val g = WheelLayout(width, height, x, y, density, radius)
+                    val menu = WheelMenu(g, entries)
+                    assertTrue(g.usable)
+                    if (dp <= FloatingEntrySettings.DEFAULT_SIZE) {
+                        val normal = WheelLayout(width, height, x, y, density, 28 * density)
+                        assertEquals(normal.inner, g.inner, .01f)
+                        assertEquals(normal.middle, g.middle, .01f)
+                        assertEquals(WheelMenu(normal, entries).trackRadius, menu.trackRadius, .01f)
+                    }
+                    val arc = menu.turnAngle + .02f
+                    menu.rotateOnScreen(0f)
+                    assertTrue(menu.rotateOnScreen(arc))
+                    assertEquals(1, menu.page)
+                    repeat(menu.slots - 1) { i ->
+                        menu.slide(i)
+                        assertEquals(WheelChoice.Execute(menu.rows[g.pageSize + i]), menu.choice())
+                    }
+                    menu.rotateOnScreen(arc)
+                    assertTrue(menu.rotateOnScreen(0f))
+                    assertEquals(0, menu.page)
+                    assertNull(menu.choice())
+                    menu.slide(0)
+                    assertEquals(WheelChoice.Execute(menu.rows.first()), menu.choice())
+                }
+            }
+        }
+    }
+
     @Test fun clockwiseAdvancesCounterclockwiseReversesOnBothEdgesAndInCorners() {
         for (x in listOf(28f, 362f)) for (y in listOf(28f, 422f, 816f)) {
             val g = WheelLayout(390f, 844f, x, y, 1f, 28f)

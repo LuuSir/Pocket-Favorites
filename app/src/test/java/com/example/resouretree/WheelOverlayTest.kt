@@ -61,6 +61,55 @@ class WheelOverlayTest {
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun minimumBubbleKeepsTouchOutsideItsBoundsThroughPagingAndRelease() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { host ->
+            val root = FrameLayout(host.get())
+            host.get().setContentView(root)
+            val button = View(host.get())
+            val size = FloatingEntrySettings.MIN_SIZE
+            root.addView(button, FrameLayout.LayoutParams(size, size).apply { leftMargin = 390 - size; topMargin = 400 })
+            val wheel = WheelView(host.get(), button)
+            root.addView(wheel, FrameLayout.LayoutParams(390, 844))
+            val rows = List(13) { WheelEntry("$it", null, NodeType.ITEM, "收藏 $it", ActionType.COPY, 0L) }
+            var result: WheelChoice? = null
+            button.setOnTouchListener(FloatingEntryTouchListener(button, {}, { _, _ -> fail("dragged") },
+                { fail("moved") }, object : WheelGesture {
+                    override fun open(): Boolean { wheel.show(mapOf(null to rows)); return true }
+                    override fun move(x: Float, y: Float) = wheel.move(x, y)
+                    override fun release(x: Float, y: Float) { result = wheel.release(x, y) }
+                    override fun cancel() = fail("cancelled")
+                }))
+            fun exact(n: Int) = View.MeasureSpec.makeMeasureSpec(n, View.MeasureSpec.EXACTLY)
+            root.measure(exact(390), exact(844))
+            root.layout(0, 0, 390, 844)
+            val origin = IntArray(2)
+            root.getLocationOnScreen(origin)
+            val canvas = Canvas(Bitmap.createBitmap(390, 844, Bitmap.Config.ARGB_8888))
+            val down = android.os.SystemClock.uptimeMillis()
+            fun touch(action: Int, dx: Float, dy: Float) {
+                val x = 390 - size / 2f + dx
+                val y = 400 + size / 2f + dy
+                val e = MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(),
+                    action, origin[0] + x, origin[1] + y, 0)
+                e.setLocation(x, y)
+                try { assertTrue(root.dispatchTouchEvent(e)) } finally { e.recycle() }
+            }
+            val main = shadowOf(Looper.getMainLooper())
+            touch(MotionEvent.ACTION_DOWN, 0f, 0f)
+            main.idleFor(Duration.ofMillis(ViewConfiguration.getLongPressTimeout() + 20L))
+            wheel.draw(canvas)
+            // Fixed dp coordinates recorded for the default 56 dp button, well outside the 36 dp one.
+            touch(MotionEvent.ACTION_MOVE, -56f, 0f)
+            touch(MotionEvent.ACTION_MOVE, -35f, -44f)
+            main.idleFor(Duration.ofMillis(350))
+            touch(MotionEvent.ACTION_MOVE, -115f, 0f)
+            wheel.draw(canvas)
+            touch(MotionEvent.ACTION_UP, -115f, 0f)
+            assertEquals(WheelChoice.Execute(rows[6]), result)
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun measuredPreviewKeepsTheEndOfUnicodeNames() {
         val paint = Paint().apply { textSize = 18f }
         val title = "同名开头".repeat(20) + " 🧭 终章"
