@@ -44,6 +44,8 @@ Turn this off under **Menu → Clipboard rules → Detect Douyin links**. Custom
 - A resizable floating button opens an independent clipboard capture window. A Quick Settings tile toggles the button, including after the app process has been reclaimed.
 - Import JSON v1 and v2; export JSON v2. Importing a root folder with an existing name appends an independent copy.
 
+In the 1.0.5 trial, enable **Menu → Floating button → Hold to open the wheel**. Tap to capture or drag immediately to move. Hold to browse, push out on a folder to enter, and pull in to return. Push the last sector to cycle pages or release on it to search the current folder. [Trial instructions](releases/v1.0.5.md).
+
 Enable capture under **Menu → Floating button**. Edit Quick Settings and add **Pocket Favorites overlay**. Grant overlay permission when prompted; some phones also require permission to open windows from the background.
 
 ## Build and maintain

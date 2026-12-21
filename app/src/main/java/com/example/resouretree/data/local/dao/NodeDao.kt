@@ -2,6 +2,7 @@ package com.example.resouretree.data.local.dao
 
 import androidx.room.*
 import com.example.resouretree.data.local.entity.*
+import com.example.resouretree.domain.model.WheelEntry
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -16,6 +17,8 @@ interface NodeDao {
     fun observeFolders(): Flow<List<NodeEntity>>
     @Query("SELECT * FROM nodes ORDER BY isPinned DESC, sortOrder, createdAt, id")
     suspend fun getAll(): List<NodeEntity>
+    @Query("SELECT id, parentId, type, name, actionType, updatedAt FROM nodes ORDER BY isPinned DESC, sortOrder, createdAt, id")
+    suspend fun wheelEntries(): List<WheelEntry>
     @Insert suspend fun insertNode(node: NodeEntity)
     @Insert suspend fun insertNodes(nodes: List<NodeEntity>)
     @Update suspend fun updateNode(node: NodeEntity)

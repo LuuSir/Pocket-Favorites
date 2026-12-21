@@ -17,6 +17,7 @@ import android.widget.ImageView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.example.resouretree.localization.AppLanguages
 import com.example.resouretree.MainActivity
 import com.example.resouretree.ClipboardCaptureActivity
@@ -45,13 +46,21 @@ class FloatingEntryService : Service() {
     private val prefs by lazy { getSharedPreferences("floating-entry", MODE_PRIVATE) }
     private val settings by lazy { FloatingEntrySettings(this) }
     private val sizeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == FloatingEntrySettings.KEY_SIZE) resizeBubble()
+        if (key == FloatingEntrySettings.KEY_SIZE || key == FloatingEntrySettings.KEY_WHEEL) {
+            touch?.cancel()
+            if (key == FloatingEntrySettings.KEY_SIZE) resizeBubble()
+            bubble?.contentDescription = buttonDescription()
+        }
     }
     private var bubble: ImageView? = null
     private var layout: WindowManager.LayoutParams? = null
+    private var wheel: WheelController? = null
     private var touch: FloatingEntryTouchListener? = null
-    private val languageReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) { refreshLanguage() }
+    private val overlayReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            touch?.cancel()
+            if (intent.action == AppLanguages.ACTION_CHANGED) refreshLanguage()
+        }
     }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 
@@ -60,11 +69,12 @@ class FloatingEntryService : Service() {
     override fun onCreate() {
         super.onCreate()
         prefs.registerOnSharedPreferenceChangeListener(sizeListener)
-        ContextCompat.registerReceiver(this, languageReceiver, IntentFilter(AppLanguages.ACTION_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(this, overlayReceiver, IntentFilter(AppLanguages.ACTION_CHANGED).apply { addAction(Intent.ACTION_SCREEN_OFF) }, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP || !Settings.canDrawOverlays(this)) {
+            touch?.cancel()
             stopSelf(); return START_NOT_STICKY
         }
         if (bubble != null) return START_NOT_STICKY
@@ -95,8 +105,11 @@ class FloatingEntryService : Service() {
             .setContentIntent(home).addAction(0, AppText.get(R.string.disable_overlay), stop).setOngoing(true).setOnlyAlertOnce(true).build()
     }
 
+    private fun buttonDescription() =
+        AppText.get(if (settings.wheelEnabled) R.string.wheel_button else R.string.read_clipboard)
+
     private fun refreshLanguage() {
-        bubble?.contentDescription = AppText.get(R.string.read_clipboard)
+        bubble?.contentDescription = buttonDescription()
         if (bubble != null) getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
     }
 
@@ -112,7 +125,7 @@ class FloatingEntryService : Service() {
             setImageResource(R.drawable.ic_launcher_foreground)
             scaleType = ImageView.ScaleType.FIT_CENTER
             isClickable = true
-            contentDescription = AppText.get(R.string.read_clipboard)
+            contentDescription = buttonDescription()
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.rgb(255, 241, 219)) }
             elevation = dp(6).toFloat()
             setOnClickListener {
@@ -121,13 +134,15 @@ class FloatingEntryService : Service() {
             }
         }
         var startX = 0; var startY = 0
-        touch = FloatingEntryTouchListener(view,
+        val controller = WheelController(this, view, settings)
+        wheel = controller
+        touch = FloatingEntryTouchListener(view, wheel = controller,
             onDown = { startX = params.x; startY = params.y },
             onDrag = { dx, dy ->
                 params.x = startX + dx.roundToInt(); params.y = startY + dy.roundToInt(); clamp(params)
                 runCatching { windows.updateViewLayout(view, params) }
             },
-            onDragEnd = { prefs.edit().putInt("x", params.x).putInt("y", params.y).apply() }
+            onDragEnd = { prefs.edit { putInt("x", params.x).putInt("y", params.y) } }
         ).also(view::setOnTouchListener)
         windows.addView(view, params)
         bubble = view; layout = params
@@ -150,6 +165,7 @@ class FloatingEntryService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        touch?.cancel()
         refreshLanguage()
         val view = bubble ?: return
         layout?.let { clamp(it); runCatching { windows.updateViewLayout(view, it) } }
@@ -157,8 +173,9 @@ class FloatingEntryService : Service() {
 
     override fun onDestroy() {
         touch?.cancel(); touch = null
+        wheel?.destroy(); wheel = null
         prefs.unregisterOnSharedPreferenceChangeListener(sizeListener)
-        unregisterReceiver(languageReceiver)
+        unregisterReceiver(overlayReceiver)
         bubble?.let { runCatching { windows.removeView(it) } }
         bubble = null; layout = null; state.value = false
         stopForeground(STOP_FOREGROUND_REMOVE)

@@ -1,0 +1,124 @@
+package com.example.resouretree
+
+import android.app.Activity
+import android.graphics.*
+import android.os.Looper
+import android.view.*
+import android.widget.FrameLayout
+import com.example.resouretree.domain.model.*
+import com.example.resouretree.overlay.*
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
+import kotlin.math.*
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "zh-rCN-w390dp-h844dp-mdpi")
+class WheelOverlayTest {
+    @Test fun oneGestureCannotBothMoveAndActivateAndCancellationRemovesTheTimer() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { host ->
+            val button = View(host.get())
+            host.get().setContentView(button)
+            val log = mutableListOf<String>()
+            button.setOnClickListener { log += "tap" }
+            button.setOnTouchListener(FloatingEntryTouchListener(button, {}, { _, _ -> log += "move" },
+                { log += "moved" }, object : WheelGesture {
+                    override fun open(): Boolean { log += "open"; return true }
+                    override fun move(x: Float, y: Float) { log += "choose" }
+                    override fun release(x: Float, y: Float) { log += "release" }
+                    override fun cancel() { log += "cancel" }
+                }))
+            fun touch(action: Int, x: Float = 15f) {
+                val time = android.os.SystemClock.uptimeMillis()
+                MotionEvent.obtain(time, time, action, x, 15f, 0).also { button.dispatchTouchEvent(it); it.recycle() }
+            }
+            fun hold() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getLongPressTimeout() + 20L))
+            touch(MotionEvent.ACTION_DOWN)
+            touch(MotionEvent.ACTION_UP)
+            touch(MotionEvent.ACTION_DOWN)
+            touch(MotionEvent.ACTION_MOVE, 100f)
+            hold()
+            touch(MotionEvent.ACTION_UP, 100f)
+            touch(MotionEvent.ACTION_DOWN)
+            hold()
+            touch(MotionEvent.ACTION_MOVE, 100f)
+            touch(MotionEvent.ACTION_UP, 100f)
+            touch(MotionEvent.ACTION_DOWN)
+            touch(MotionEvent.ACTION_CANCEL)
+            hold()
+            touch(MotionEvent.ACTION_DOWN)
+            hold()
+            touch(MotionEvent.ACTION_POINTER_DOWN)
+            touch(MotionEvent.ACTION_UP)
+            assertEquals(listOf("tap","move","moved","open","choose","release","open","cancel"), log)
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun measuredPreviewKeepsTheEndOfUnicodeNames() {
+        val paint = Paint().apply { textSize = 18f }
+        val title = "同名开头".repeat(20) + " 🧭 终章"
+        val lines = wheelTitle(title, paint, 155f)
+        assertTrue(lines.clipped)
+        assertTrue(lines.first.startsWith("同名"))
+        assertTrue(lines.second.endsWith("终章"))
+        assertTrue(lines.second.startsWith("…"))
+        for (s in listOf(lines.first, lines.second)) {
+            assertTrue(paint.measureText(s) <= 156f)
+            assertEquals(s, String(s.toByteArray()))
+        }
+        assertFalse(wheelTitle("短标题", paint, 155f).clipped)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun renderedRowMustMatchReleaseAndLongTitleOpensFocusedList() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { host ->
+            val activity = host.get()
+            val root = FrameLayout(activity)
+            activity.setContentView(root)
+            val button = View(activity)
+            root.addView(button, FrameLayout.LayoutParams(56, 56).apply { leftMargin = 318; topMargin = 414 })
+            val wheel = WheelView(activity, button)
+            root.addView(wheel, FrameLayout.LayoutParams(390, 844))
+            val names = listOf("嵌入式开发实战笔记 · 从零开始用 IIC 驱动 OLED 显示屏，分析电路接线、初始化时序与常见故障排查（第 13 讲）", "抖音短片", "稍后看", "旅行计划")
+            val data = List(13) {
+                WheelEntry(it.toString(), null, if (it < 2) NodeType.ITEM else NodeType.FOLDER,
+                    names.getOrElse(it) { "目录 $it" }, ActionType.COPY, 0L)
+            }
+            wheel.show(mapOf(null to data))
+            fun exact(size: Int) = View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)
+            root.measure(exact(390), exact(844))
+            root.layout(0, 0, 390, 844)
+            val screen = IntArray(2)
+            wheel.getLocationOnScreen(screen)
+            val image = Bitmap.createBitmap(780, 1688, Bitmap.Config.ARGB_8888)
+            fun render() {
+                image.eraseColor(Color.rgb(140, 170, 164))
+                val canvas = Canvas(image)
+                canvas.scale(2f, 2f)
+                wheel.draw(canvas)
+            }
+            val g = WheelLayout(390f, 844f, 346f, 442f, 1f, 28f)
+            val sample = WheelMenu(g, mapOf(null to data))
+            fun x(i: Int) = screen[0] + g.x - cos(sample.angle(i)) * g.middle
+            fun y(i: Int) = screen[1] + g.y + sin(sample.angle(i)) * g.middle
+            render()
+            wheel.move(x(0), y(0))
+            render()
+            assertEquals(WheelChoice.ListFolder(null, "0"), wheel.release(x(0), y(0)))
+            wheel.move(x(1), y(1))
+            render()
+            assertEquals(WheelChoice.Execute(data[1]), wheel.release(x(1), y(1)))
+            assertNull(wheel.release(x(2), y(2)))
+            render()
+            assertEquals(WheelChoice.ListFolder("2"), wheel.release(x(2), y(2)))
+            assertNull(wheel.release(g.x + screen[0], g.y + screen[1]))
+        }
+    }
+}

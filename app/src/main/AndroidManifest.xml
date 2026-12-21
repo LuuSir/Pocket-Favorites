@@ -49,12 +49,16 @@
         <activity android:name=".overlay.FloatingEntryStartActivity" android:exported="false"
             android:theme="@style/Theme.ResoureTree.OverlayStart" android:excludeFromRecents="true"
             android:taskAffinity="${applicationId}.overlaystart" android:launchMode="singleTask" />
+        <activity android:name=".overlay.WheelListActivity" android:exported="false"
+            android:theme="@style/Theme.ResoureTree.Capture" android:excludeFromRecents="true"
+            android:taskAffinity="${applicationId}.wheel" android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ClipboardCaptureActivity" android:exported="false"
             android:theme="@style/Theme.ResoureTree.Capture" android:excludeFromRecents="true"
             android:taskAffinity="${applicationId}.clipboard" android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize" />
         <service android:name=".overlay.FloatingEntryService" android:exported="false" android:foregroundServiceType="specialUse">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled visible floating button opening a focused clipboard collection window on tap." />
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled visible floating button for clipboard collection on tap and optional favorites navigation on hold." />
         </service>
         <service android:name=".overlay.FloatingEntryTileService"
             android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
