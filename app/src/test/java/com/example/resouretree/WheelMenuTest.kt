@@ -23,6 +23,143 @@ class WheelMenuTest {
         assertNull(choice())
     }
 
+    // Drive the same clockwise screen rotation on both sides, independently of the menu's hit test.
+    private fun WheelMenu.rotateOnScreen(radians: Float, radius: Float = trackRadius): Boolean {
+        val center = layout.start + layout.span / 2
+        val angle = atan2(sin(center), layout.side * cos(center)) + radians
+        return move(layout.x + radius * cos(angle), layout.y + radius * sin(angle))
+    }
+
+    @Test fun smallBubbleKeepsTheDefaultTargetsAndAllSizesCanTurnAndSelect() {
+        val entries = mapOf<String?, List<WheelEntry>>(null to List(13) { entry("$it", folder = false) })
+        for (density in listOf(1f, 2.625f, 3.5f)) {
+            val width = 360 * density
+            val height = 740 * density
+            for (dp in FloatingEntrySettings.MIN_SIZE..FloatingEntrySettings.MAX_SIZE step 4) {
+                val radius = (dp * density).roundToInt() / 2f
+                for (x in listOf(radius, width - radius)) for (y in listOf(radius, height / 2, height - radius)) {
+                    val g = WheelLayout(width, height, x, y, density, radius)
+                    val menu = WheelMenu(g, entries)
+                    assertTrue(g.usable)
+                    if (dp <= FloatingEntrySettings.DEFAULT_SIZE) {
+                        val normal = WheelLayout(width, height, x, y, density, 28 * density)
+                        assertEquals(normal.inner, g.inner, .01f)
+                        assertEquals(normal.middle, g.middle, .01f)
+                        assertEquals(WheelMenu(normal, entries).trackRadius, menu.trackRadius, .01f)
+                    }
+                    val arc = menu.turnAngle + .02f
+                    menu.rotateOnScreen(0f)
+                    assertTrue(menu.rotateOnScreen(arc))
+                    assertEquals(1, menu.page)
+                    repeat(menu.slots - 1) { i ->
+                        menu.slide(i)
+                        assertEquals(WheelChoice.Execute(menu.rows[g.pageSize + i]), menu.choice())
+                    }
+                    menu.rotateOnScreen(arc)
+                    assertTrue(menu.rotateOnScreen(0f))
+                    assertEquals(0, menu.page)
+                    assertNull(menu.choice())
+                    menu.slide(0)
+                    assertEquals(WheelChoice.Execute(menu.rows.first()), menu.choice())
+                }
+            }
+        }
+    }
+
+    @Test fun clockwiseAdvancesCounterclockwiseReversesOnBothEdgesAndInCorners() {
+        for (x in listOf(28f, 362f)) for (y in listOf(28f, 422f, 816f)) {
+            val g = WheelLayout(390f, 844f, x, y, 1f, 28f)
+            for (count in listOf(g.pageSize + 1, 13, 1025)) {
+                val menu = WheelMenu(g, mapOf(null to List(count) { entry("f$it") }))
+                val arc = menu.turnAngle + .025f
+                assertFalse(menu.rotateOnScreen(0f))
+                assertTrue(menu.onTrack)
+                assertFalse(menu.rotateOnScreen(arc * .5f))
+                assertTrue(menu.drag in 0.1f..0.5f)
+                assertTrue(menu.rotateOnScreen(arc))
+                assertEquals(1, menu.page)
+                assertEquals(1, menu.pageTurn)
+                repeat(3) { assertFalse(menu.rotateOnScreen(arc)) }
+                assertNull(menu.choice())
+                assertFalse(menu.rotateOnScreen(arc * .5f))
+                assertTrue(menu.drag < 0f)
+                assertTrue(menu.rotateOnScreen(0f))
+                assertEquals(0, menu.page)
+                assertEquals(-1, menu.pageTurn)
+                assertTrue(menu.rotateOnScreen(-arc))
+                assertEquals(menu.pageCount - 1, menu.page)
+                assertEquals(-1, menu.pageTurn)
+                assertEquals("f${count - 1}", menu.item(menu.slots - 2)?.id)
+                assertTrue(menu.rotateOnScreen(0f))
+                assertEquals(0, menu.page)
+                assertEquals(1, menu.pageTurn)
+                assertNull(menu.choice())
+            }
+        }
+    }
+
+    @Test fun sameGestureCanAdvanceTwiceReverseAndSlideOutToChoose() {
+        val menu = WheelMenu(screen, mapOf(null to List(13) { entry("$it", folder = false) }))
+        val angle = menu.turnAngle + .05f
+        menu.rotateOnScreen(-angle)
+        assertTrue(menu.rotateOnScreen(0f))
+        assertTrue(menu.rotateOnScreen(angle))
+        assertEquals(2, menu.page)
+        assertTrue(menu.rotateOnScreen(0f))
+        assertEquals(1, menu.page)
+        menu.slide(2)
+        assertEquals("6", (menu.choice() as WheelChoice.Execute).item.id)
+        menu.move(screen.x, screen.y)
+        assertNull(menu.choice())
+    }
+
+    @Test fun selectionJitterAndAnAbandonedPartialSwipeDoNotPage() {
+        val menu = WheelMenu(screen, mapOf(null to List(13) { entry("$it") }))
+        for (i in 0 until menu.slots) {
+            assertFalse(menu.slide(i))
+            assertEquals(i, menu.selected)
+        }
+        menu.rotateOnScreen(0f)
+        repeat(4) {
+            menu.rotateOnScreen(.035f)
+            menu.rotateOnScreen(-.035f)
+        }
+        assertEquals(0f, menu.drag)
+        menu.rotateOnScreen(.5f)
+        assertNull(menu.choice())
+        menu.move(screen.x, screen.y)
+        assertEquals(0f, menu.drag)
+        assertFalse(menu.onTrack)
+        menu.rotateOnScreen(-.55f)
+        assertEquals(0, menu.page)
+        assertNull(menu.choice())
+        val single = WheelMenu(screen, mapOf(null to listOf(entry("only"))))
+        single.rotateOnScreen(-.6f)
+        single.rotateOnScreen(.6f)
+        assertFalse(single.onTrack)
+        assertEquals(0, single.page)
+        assertEquals(0f, single.drag)
+    }
+
+    @Test fun childHasItsOwnSwipeAndReturningRestoresParentPage() {
+        val items = List(13) { entry("f$it") } + List(9) { entry("s$it", "f12") }
+        val menu = WheelMenu(screen, items.groupBy { it.parentId })
+        menu.rotateOnScreen(0f)
+        menu.rotateOnScreen(-.9f)
+        menu.push(0)
+        assertEquals("f12", menu.folder?.id)
+        assertEquals(0, menu.page)
+        menu.rotateOnScreen(0f)
+        assertTrue(menu.rotateOnScreen(-.9f))
+        assertEquals(2, menu.page)
+        assertEquals("s8", menu.item(0)?.id)
+        assertTrue(menu.rotateOnScreen(-.9f, (screen.inner + screen.back) / 2))
+        assertTrue(menu.atRoot)
+        assertEquals(3, menu.page)
+        assertFalse(menu.onTrack)
+        assertNull(menu.choice())
+    }
+
     @Test fun allSiblingCountsIncludeEveryIdExactlyOnceAndCycleToPageOne() {
         for (count in listOf(0, 1, 4, 5, 10, 11, 13, 101, 1025)) {
             val entries = List(count) { entry(it.toString()) }
