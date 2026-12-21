@@ -93,6 +93,8 @@ private fun GraphCanvas(graph: ResourceGraph, scope: GraphScope, enabled: Boolea
                 !initialized -> fit
                 !displayed -> savedCamera
                 previousScope != scope || previousViewport != viewport -> fit
+                // Room may emit the first children after the root-only frame has already been fitted.
+                graph.nodes.size > 1 && source.nodes.none { it.present && it.depth > 0 } -> fit
                 else -> source.camera
             }
             previousScope = scope; previousViewport = viewport
