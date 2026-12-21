@@ -45,10 +45,28 @@ GitHub Environment 与 Codex Cloud 的密钥互不共享。Base64 仅用于编�
 打开 [Actions → Android Release](https://github.com/LuuSir/Pocket-Favorites/actions/workflows/android-release.yml)，点 **Run workflow**，选择 `main`，标签对应版本，例如 `v1.0.4`，并准备同名的 `releases/v1.0.4.md`。
 
 - `build-only` 执行 Android 验证、干净 Release 构建和 Lint，产出未签名包，无需密钥。
-- `sign-only` 再用独立运行器签名并验证，产出正式签名的 APK 和 SHA-256，不创建标签和公开版本。首次接入建议先选此项。
+- `sign-only` 再用独立运行器签名并验证，产出正式签名的 APK 和 SHA-256，不创建标签和公开版本。公开仓库的普通 Actions 附件可能被其他登录用户下载。
+- `private-test` 仅上传加密的签名试用包，不创建标签或发布。分支、日志、摘要和构建阶段的未签名产物仍按仓库可见性公开。
 - `publish` 再次核验签名和摘要，确认远端 main 仍是本次提交，创建缺少的标签，上传 APK 和 SHA-256，核对 GitHub 返回的两个附件摘要，再公开 Release。不会覆盖已有的正式版。
 
 只有签名步骤能读取四个 Secrets，Gradle 与发布任务不接触私钥。发布任务单独授予 `contents: write`。留意保护规则可能要求人工批准部署或创建标签。
+
+### 单独交付试用包
+
+在接收端的私有临时目录中使用 OpenSSL 3，生成独立的临时接收证书。仅把最后一行命令输出的公用证书填入 `trial_recipient`。私钥 `recipient.key` 留在接收端。它与 Android 签名密钥相互独立。
+
+```bash
+umask 077
+openssl req -x509 -newkey rsa:3072 -noenc -days 3 -subj /CN=Trial -keyout recipient.key -out recipient.pem
+openssl x509 -in recipient.pem -outform DER | openssl base64 -A
+```
+
+选择 `private-test`，下载本次运行的 `encrypted-trial-<commit>` 附件并解压得到 `trial.cms`。核对附件摘要后，在同一私有目录解密。只在命令成功后使用输出，并用发布脚本复查版本及签名。
+
+```bash
+openssl cms -decrypt -binary -inform DER -in trial.cms -recip recipient.pem -inkey recipient.key -out trial.zip &&
+  unzip trial.zip && sha256sum --check PocketFavorites-*.apk.sha256
+```
 
 ## 本机发布检查
 
