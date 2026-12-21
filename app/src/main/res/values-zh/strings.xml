@@ -291,12 +291,14 @@
     <string name="zoom_value">"缩放 %1$s"</string>
     <string name="wheel_toggle">"长按打开轮盘"</string>
     <string name="wheel_help">"直接拖动可移位。长按后沿弧滑选，外推文件夹进入，收至绿色内圈返回。松手执行，滑回球心松手取消。"</string>
-    <string name="wheel_pages">"按置顶和手动顺序排列，每页最多 4 项。外推末格翻页，最后一页会回到第一页。松开末格可查看完整名称、搜索当前目录。"</string>
+    <string name="wheel_pages">"每页最多 4 项。沿蓝弧顺时针滑到下一页，逆时针滑回上一页，首尾循环。向外滑到扇区选中收藏，在蓝弧松手取消。在「列表」上松手可搜索本目录。"</string>
     <string name="wheel_status">"%1$s  ·  %2$d/%3$d 页  ·  %4$d 项"</string>
     <string name="wheel_empty">"这里还没有收藏"</string>
     <string name="wheel_list">"列表"</string>
-    <string name="wheel_next">"翻页"</string>
-    <string name="wheel_next_hint">"外推翻页，松手打开列表"</string>
+    <string name="wheel_rotate_hint">"沿蓝弧滑动，顺时针下一页，逆时针上一页"</string>
+    <string name="wheel_page_single">"第 %1$d 项"</string>
+    <string name="wheel_page_range">"第 %1$d–%2$d 项"</string>
+    <string name="wheel_next_hint">"外推下一页，松手打开列表"</string>
     <string name="wheel_wrap_hint">"外推回到第一页，松手打开列表"</string>
     <string name="wheel_folder_hint">"外推进入，松手查看文件夹"</string>
     <string name="wheel_list_hint">"松手查看全名，搜索本目录"</string>

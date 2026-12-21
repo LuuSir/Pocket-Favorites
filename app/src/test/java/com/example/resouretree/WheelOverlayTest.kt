@@ -119,6 +119,33 @@ class WheelOverlayTest {
             render()
             assertEquals(WheelChoice.ListFolder("2"), wheel.release(x(2), y(2)))
             assertNull(wheel.release(g.x + screen[0], g.y + screen[1]))
+
+            // On the right edge, an upward sweep on the blue arc is clockwise.
+            fun trackX(a: Float) = screen[0] + g.x - cos(a) * sample.trackRadius
+            fun trackY(a: Float) = screen[1] + g.y - sin(a) * sample.trackRadius
+            fun track(a: Float) {
+                wheel.move(trackX(a), trackY(a))
+                render()
+            }
+            fun settle() {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
+                render()
+            }
+            track(0f)
+            track(.44f)
+            assertNull(wheel.release(trackX(.44f), trackY(.44f)))
+            track(.86f)
+            settle()
+            assertNull(wheel.release(trackX(.86f), trackY(.86f)))
+            wheel.move(x(1), y(1))
+            render()
+            assertEquals(WheelChoice.ListFolder("5"), wheel.release(x(1), y(1)))
+            track(.86f)
+            track(0f)
+            settle()
+            wheel.move(x(1), y(1))
+            render()
+            assertEquals(WheelChoice.Execute(data[1]), wheel.release(x(1), y(1)))
         }
     }
 }

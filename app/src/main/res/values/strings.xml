@@ -298,12 +298,14 @@
     <string name="zoom_value">"Zoom %1$s"</string>
     <string name="wheel_toggle">"Hold to open the wheel"</string>
     <string name="wheel_help">"Drag immediately to move. Hold and slide along the arc. Push out on a folder to enter, pull in to the green ring to go back. Release to choose or release at the center to cancel."</string>
-    <string name="wheel_pages">"Up to 4 favorites per page in pinned and manual order. Push the last sector outward to cycle pages. Release on it to see full names and search this folder."</string>
+    <string name="wheel_pages">"Up to 4 favorites per page. Slide clockwise along the blue arc for the next page or counterclockwise for the previous one. Pages wrap. Slide out to select, release on the arc to cancel or release on List to search."</string>
     <string name="wheel_status">"%1$s  ·  Page %2$d/%3$d  ·  %4$d total"</string>
     <string name="wheel_empty">"This folder is empty"</string>
     <string name="wheel_list">"List"</string>
-    <string name="wheel_next">"Next"</string>
-    <string name="wheel_next_hint">"Push to turn the page or release for the list"</string>
+    <string name="wheel_rotate_hint">"Blue arc · Clockwise next, counterclockwise back"</string>
+    <string name="wheel_page_single">"Item %1$d"</string>
+    <string name="wheel_page_range">"Items %1$d–%2$d"</string>
+    <string name="wheel_next_hint">"Push for next page or release for the list"</string>
     <string name="wheel_wrap_hint">"Push for page one or release for the list"</string>
     <string name="wheel_folder_hint">"Push to enter or release for the folder list"</string>
     <string name="wheel_list_hint">"Release to see full names and search this folder"</string>

@@ -34,7 +34,7 @@ internal sealed interface WheelChoice {
     data class Execute(val item: WheelEntry) : WheelChoice
 }
 
-/** One immutable snapshot per press. The synthetic last slot opens the list or cycles pages. */
+/** One immutable snapshot per press. Only the blue arc interprets a circular swipe as paging. */
 internal class WheelMenu(
     val layout: WheelLayout,
     private val children: Map<String?, List<WheelEntry>>
@@ -48,7 +48,8 @@ internal class WheelMenu(
     val pageCount get() = max(1, (rows.size + layout.pageSize - 1) / layout.pageSize)
     val rows get() = children[folder?.id].orEmpty()
     val offset get() = page * layout.pageSize
-    val slots get() = min(layout.pageSize, rows.size - offset) + 1
+    fun slotsOn(index: Int) = min(layout.pageSize, rows.size - index * layout.pageSize) + 1
+    val slots get() = slotsOn(page)
     val step get() = layout.span / slots
     var selected = -1
         private set
@@ -60,6 +61,50 @@ internal class WheelMenu(
         if (onList) return WheelChoice.ListFolder(folder?.id)
         val row = item(selected) ?: return null
         return if (row.folder) WheelChoice.ListFolder(row.id) else WheelChoice.Execute(row)
+    }
+
+    // Separate the paging arc from both the green return band and the item labels.
+    val trackStart get() = if (atRoot) layout.inner else layout.back
+    val trackEnd get() = layout.back + (layout.enter - layout.back) * (if (atRoot) .14f else .29f)
+    val trackRadius get() = (trackStart + trackEnd) / 2
+    val turnAngle = min(.8f, layout.span * .4f)
+    private var originAngle: Float? = null
+    val onTrack get() = originAngle != null
+    var drag = 0f
+        private set
+    // Keep the physical direction even across page 1 and when there are exactly two pages.
+    var pageTurn = 0
+        private set
+
+    private fun leaveTrack() {
+        drag = 0f
+        originAngle = null
+    }
+
+    private fun turn(direction: Int) {
+        pageTurn = direction
+        current.page = (page + direction + pageCount) % pageCount
+    }
+
+    private fun rotate(angle: Float): Boolean {
+        selected = -1
+        armed = -1
+        val origin = originAngle
+        if (origin == null) {
+            originAngle = angle
+            return false
+        }
+        // Screen Y increases downwards. Undo the fan's mirror for clockwise motion on the right.
+        val sweep = (angle - origin) * layout.side
+        val slop = .09f
+        if (abs(sweep) < turnAngle) {
+            drag = if (abs(sweep) <= slop) 0f else sign(sweep) * .5f * (abs(sweep) - slop) / (turnAngle - slop)
+            return false
+        }
+        turn(if (sweep > 0) 1 else -1)
+        originAngle = angle
+        drag = 0f
+        return true
     }
 
     private var lastRadius = 0f
@@ -76,6 +121,7 @@ internal class WheelMenu(
 
     /** True only on a level/page change, for haptics. No timers run inside the menu. */
     fun move(x: Float, y: Float): Boolean {
+        pageTurn = 0
         val dx = (x - layout.x) * layout.side
         val dy = y - layout.y
         val radius = hypot(dx, dy)
@@ -91,7 +137,18 @@ internal class WheelMenu(
         val previous = lastRadius
         lastRadius = radius
         val slot = pick(angle)
-        if (!atRoot && canReturn && previous > layout.back && radius <= layout.back &&
+        // A little radial hysteresis lets a thumb follow the arc without repeatedly losing its grip.
+        val tolerance = if (onTrack) layout.margin * .24f else 0f
+        if (pageCount > 1 && slot >= 0 && radius > layout.inner &&
+            radius > trackStart - tolerance && radius <= trackEnd + tolerance) {
+            enteredAt = null
+            returning = false
+            canReturn = !atRoot
+            return rotate(angle)
+        }
+        val wasOnTrack = onTrack
+        leaveTrack()
+        if (!atRoot && canReturn && (previous > layout.back || wasOnTrack) && radius <= layout.back &&
             (slot >= 0 || radius <= layout.inner)) {
             levels.removeAt(levels.lastIndex)
             resetSelection(null)
@@ -118,7 +175,7 @@ internal class WheelMenu(
         val row = item(slot)
         val canPush = row?.folder == true || (row == null && pageCount > 1)
         if (canPush && radius >= layout.enter && previous < layout.enter && armed == slot) {
-            if (row == null) current.page = (page + 1) % pageCount
+            if (row == null) turn(1)
             else levels.add(Level(row))
             resetSelection(angle)
             return true
