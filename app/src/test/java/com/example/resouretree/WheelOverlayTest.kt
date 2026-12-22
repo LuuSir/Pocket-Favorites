@@ -98,14 +98,17 @@ class WheelOverlayTest {
             touch(MotionEvent.ACTION_DOWN, 0f, 0f)
             main.idleFor(Duration.ofMillis(ViewConfiguration.getLongPressTimeout() + 20L))
             wheel.draw(canvas)
-            // Fixed dp coordinates recorded for the default 56 dp button, well outside the 36 dp one.
-            touch(MotionEvent.ACTION_MOVE, -56f, 0f)
-            touch(MotionEvent.ACTION_MOVE, -35f, -44f)
-            main.idleFor(Duration.ofMillis(350))
-            touch(MotionEvent.ACTION_MOVE, -115f, 0f)
+            touch(MotionEvent.ACTION_MOVE, -110f, 105f)
+            touch(MotionEvent.ACTION_MOVE, -110f, 193f)
             wheel.draw(canvas)
-            touch(MotionEvent.ACTION_UP, -115f, 0f)
-            assertEquals(WheelChoice.Execute(rows[6]), result)
+            touch(MotionEvent.ACTION_UP, -110f, 193f)
+            assertEquals(WheelChoice.Stay, result)
+            main.idleFor(Duration.ofMillis(350))
+            wheel.draw(canvas)
+            val x = origin[0] + 390 - size / 2f - 110
+            val y = origin[1] + 400 + size / 2f + 105
+            wheel.begin(x, y)
+            assertEquals(WheelChoice.Execute(rows[1]), wheel.release(x, y))
         }
     }
 
@@ -154,47 +157,71 @@ class WheelOverlayTest {
                 wheel.draw(canvas)
             }
             val g = WheelLayout(390f, 844f, 346f, 442f, 1f, 28f)
-            val sample = WheelMenu(g, mapOf(null to data))
-            fun x(i: Int) = screen[0] + g.x - cos(sample.angle(i)) * g.middle
-            fun y(i: Int) = screen[1] + g.y + sin(sample.angle(i)) * g.middle
-            render()
-            wheel.move(x(0), y(0))
-            render()
-            assertEquals(WheelChoice.ListFolder(null, "0"), wheel.release(x(0), y(0)))
-            wheel.move(x(1), y(1))
-            render()
-            assertEquals(WheelChoice.Execute(data[1]), wheel.release(x(1), y(1)))
-            assertNull(wheel.release(x(2), y(2)))
-            render()
-            assertEquals(WheelChoice.ListFolder("2"), wheel.release(x(2), y(2)))
-            assertNull(wheel.release(g.x + screen[0], g.y + screen[1]))
-
-            // On the right edge, an upward sweep on the blue arc is clockwise.
-            fun trackX(a: Float) = screen[0] + g.x - cos(a) * sample.trackRadius
-            fun trackY(a: Float) = screen[1] + g.y - sin(a) * sample.trackRadius
-            fun track(a: Float) {
-                wheel.move(trackX(a), trackY(a))
-                render()
+            fun x(i: Int) = screen[0] + g.pointX(g.angle(i.toFloat()), g.middle)
+            fun y(i: Int) = screen[1] + g.pointY(g.angle(i.toFloat()), g.middle)
+            fun tap(i: Int): WheelChoice {
+                wheel.begin(x(i), y(i))
+                return wheel.release(x(i), y(i))
             }
             fun settle() {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
                 render()
             }
-            track(0f)
-            track(.44f)
-            assertNull(wheel.release(trackX(.44f), trackY(.44f)))
-            track(.86f)
-            settle()
-            assertNull(wheel.release(trackX(.86f), trackY(.86f)))
-            wheel.move(x(1), y(1))
             render()
-            assertEquals(WheelChoice.ListFolder("5"), wheel.release(x(1), y(1)))
-            track(.86f)
-            track(0f)
-            settle()
-            wheel.move(x(1), y(1))
+            assertEquals(WheelChoice.ListFolder(null, "0"), tap(0))
             render()
-            assertEquals(WheelChoice.Execute(data[1]), wheel.release(x(1), y(1)))
+            assertEquals(WheelChoice.Stay, tap(1))
+            // The next favorite must be drawn and at rest before it can be executed.
+            assertEquals(WheelChoice.Stay, tap(0))
+            settle()
+            assertEquals(WheelChoice.Execute(data[1]), tap(0))
+            render()
+            wheel.begin(x(0), y(0))
+            assertEquals(WheelChoice.Stay, wheel.release(x(-1), y(-1)))
+            settle()
+            wheel.begin(50f, 200f)
+            assertEquals(WheelChoice.Close, wheel.release(50f, 200f))
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun centerIsHighlightedAndTapAfterEnteringDoesNotLeakThrough() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { host ->
+            val root = FrameLayout(host.get())
+            host.get().setContentView(root)
+            val button = View(host.get())
+            root.addView(button, FrameLayout.LayoutParams(56, 56).apply { leftMargin = 318; topMargin = 276 })
+            val wheel = WheelView(host.get(), button)
+            root.addView(wheel, FrameLayout.LayoutParams(390, 844))
+            val rows = List(3) { WheelEntry("$it", null, NodeType.FOLDER, "测试目录 $it", ActionType.COPY, 0L) }
+            val child = WheelEntry("child", "0", NodeType.ITEM, "测试条目", ActionType.COPY, 0L)
+            wheel.show(mapOf(null to rows, "0" to listOf(child)))
+            fun exact(n: Int) = View.MeasureSpec.makeMeasureSpec(n, View.MeasureSpec.EXACTLY)
+            root.measure(exact(390), exact(844))
+            root.layout(0, 0, 390, 844)
+            val screen = IntArray(2)
+            wheel.getLocationOnScreen(screen)
+            val image = Bitmap.createBitmap(390, 844, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(image)
+            image.eraseColor(Color.rgb(128, 128, 128))
+            wheel.draw(canvas)
+            val g = WheelLayout(390f, 844f, 346f, 304f, 1f, 28f)
+            fun color(i: Int) = image.getPixel(g.pointX(g.angle(i.toFloat()), 90f).roundToInt(),
+                g.pointY(g.angle(i.toFloat()), 90f).roundToInt())
+            assertTrue(Color.red(color(0)) > 225)
+            assertTrue(Color.red(color(1)) < 165)
+            assertTrue(Color.red(color(-1)) < 165)
+            val x = screen[0] + g.x
+            val y = screen[1] + g.y
+            wheel.begin(x - 95, y + 95)
+            wheel.move(x - 155, y + 155)
+            wheel.draw(canvas)
+            assertEquals(WheelChoice.Stay, wheel.release(x - 155, y + 155))
+            wheel.draw(canvas)
+            wheel.begin(x - 110, y + 110)
+            assertEquals(WheelChoice.Execute(child), wheel.release(x - 110, y + 110))
+            wheel.begin(x - 280, y)
+            assertEquals(WheelChoice.Close, wheel.release(x - 280, y))
         }
     }
 }

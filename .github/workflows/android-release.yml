@@ -6,7 +6,7 @@ on:
       tag:
         description: Release tag matching the APK version
         required: true
-        default: v1.0.5
+        default: v1.0.6
         type: string
       mode:
         description: Only publish creates a tag and a public GitHub Release

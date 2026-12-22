@@ -7,13 +7,12 @@ import android.graphics.*
 import android.icu.text.BreakIterator
 import android.text.TextPaint
 import android.text.TextUtils
-import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import androidx.core.graphics.withRotation
-import androidx.core.graphics.withScale
 import androidx.core.graphics.withTranslation
 import com.example.resouretree.R
+import com.example.resouretree.domain.model.ActionType
 import com.example.resouretree.domain.model.WheelEntry
 import com.example.resouretree.localization.AppText
 import com.example.resouretree.ui.screens.label
@@ -42,11 +41,8 @@ internal class WheelView(context: Context, private val button: View) : View(cont
     private val font = scale * resources.configuration.fontScale.coerceIn(1f, 1.25f)
     private val origin = IntArray(2)
     private val anchor = IntArray(2)
-    private val ink = Color.rgb(26, 53, 48)
-    private val orange = Color.rgb(193, 66, 25)
-    private val blue = Color.rgb(34, 91, 137)
-    private val teal = Color.rgb(33, 92, 80)
-    private val cream = Color.rgb(255, 252, 243)
+    private val ink = Color.rgb(50, 32, 54)
+    private val cream = Color.rgb(255, 249, 245)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -58,31 +54,23 @@ internal class WheelView(context: Context, private val button: View) : View(cont
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
-    private val path = Path()
     private val oval = RectF()
+    private val icon = Path()
+    private val sectors = Array(3) { Path() }
+    private val corners = CornerPathEffect(11 * scale)
+    private var glow: Shader? = null
     private var entries: Map<String?, List<WheelEntry>>? = null
     private var menu: WheelMenu? = null
-    private var drawn: WheelChoice? = null
-    private var result: WheelChoice? = null
-    private val rootList = WheelChoice.ListFolder(null)
-
-    // The drag follows the finger. Only the remaining travel after a turn or a cancelled drag is timed.
+    private var drawn: WheelEntry? = null
+    private var clipped = false
+    private var pressedWhileLoading = false
     private var settling = 0f
     private val animator = ValueAnimator().apply {
-        duration = 175L
+        duration = 235L
         interpolator = DecelerateInterpolator()
         addUpdateListener {
             settling = it.animatedValue as Float
             invalidate()
-        }
-    }
-
-    private fun settle(from: Float) {
-        animator.cancel()
-        settling = if (ValueAnimator.areAnimatorsEnabled()) from.coerceIn(-1f, 1f) else 0f
-        if (settling != 0f) {
-            animator.setFloatValues(settling, 0f)
-            animator.start()
         }
     }
 
@@ -100,41 +88,75 @@ internal class WheelView(context: Context, private val button: View) : View(cont
         button.getLocationOnScreen(anchor)
         getLocationOnScreen(origin)
         val radius = button.width / 2f
-        return WheelMenu(WheelLayout(width.toFloat(), height.toFloat(), anchor[0] - origin[0] + radius,
-            anchor[1] - origin[1] + radius, scale, radius), snapshot)
+        val g = WheelLayout(width.toFloat(), height.toFloat(), anchor[0] - origin[0] + radius,
+            anchor[1] - origin[1] + radius, scale, radius)
+        glow = LinearGradient(0f, 0f, g.outer, g.outer, 0xffffedd2.toInt(), 0xffffae87.toInt(), Shader.TileMode.CLAMP)
+        // Exact sector boundaries. A small gap on the painted edges separates the three items.
+        val edges = floatArrayOf(0f, 22.5f, 67.5f, 90f)
+        for (i in sectors.indices) {
+            val start = edges[i]
+            val sweep = edges[i + 1] - start
+            val gap = .65f
+            val path = sectors[i]
+            path.rewind()
+            oval.set(-g.outer, -g.outer, g.outer, g.outer)
+            path.arcTo(oval, start + gap, sweep - gap * 2)
+            oval.set(-g.inner, -g.inner, g.inner, g.inner)
+            path.arcTo(oval, start + sweep - 2f, 4f - sweep)
+            path.close()
+        }
+        return WheelMenu(g, snapshot)
+    }
+
+    fun begin(rawX: Float, rawY: Float) {
+        val m = menu
+        pressedWhileLoading = m == null
+        val moving = settling != 0f
+        if (moving) {
+            // Let the next swipe or outside tap interrupt the animation, but do not
+            // activate a center item that was still moving under the finger.
+            animator.cancel()
+            settling = 0f
+            invalidate()
+        }
+        m?.begin(rawX - origin[0], rawY - origin[1], moving)
     }
 
     fun move(rawX: Float, rawY: Float) {
-        val current = menu ?: return
-        if (!current.layout.usable) return
-        val before = current.selected
-        val wasOnTrack = current.onTrack
-        val drag = current.drag
-        val changed = current.move(rawX - origin[0], rawY - origin[1])
-        when {
-            current.pageTurn != 0 -> settle(settling + drag - current.pageTurn)
-            changed -> settle(0f)
-            wasOnTrack && !current.onTrack && drag != 0f -> settle(settling + drag)
-        }
-        if (changed) button.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        if (changed || before != current.selected || wasOnTrack != current.onTrack || drag != current.drag) {
-            drawn = null
-            result = null
-            invalidate()
-        }
+        val m = menu ?: return
+        if (pressedWhileLoading || !m.layout.usable) return
+        val before = m.center
+        m.move(rawX - origin[0], rawY - origin[1])
+        if (before != m.center || m.drag != 0f) drawn = null
+        invalidate()
     }
 
-    fun release(rawX: Float, rawY: Float): WheelChoice? {
-        val current = menu ?: return null
-        if (!current.layout.usable) return result
-        // Never execute an unseen entry when the final UP crosses a sector or page boundary.
-        move(rawX, rawY)
-        return result.takeIf { drawn != null && current.choice() == drawn }
+    fun release(rawX: Float, rawY: Float): WheelChoice {
+        if (pressedWhileLoading) {
+            pressedWhileLoading = false
+            return WheelChoice.Close
+        }
+        val m = menu ?: return WheelChoice.Stay
+        if (!m.layout.usable) return WheelChoice.ListFolder(null)
+        val result = m.release(rawX - origin[0], rawY - origin[1])
+        if (result is WheelChoice.Execute) {
+            // An UP event alone must never run a newly highlighted or not-yet-drawn favorite.
+            if (result.item != drawn) return WheelChoice.Stay
+            if (clipped) return WheelChoice.ListFolder(result.item.parentId, result.item.id)
+        }
+        drawn = null
+        if (m.settleFrom != 0f && ValueAnimator.areAnimatorsEnabled()) {
+            settling = m.settleFrom
+            animator.setFloatValues(settling, 0f)
+            animator.start()
+        }
+        invalidate()
+        return result
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawColor(0x7a0a211f)
+        canvas.drawColor(0x74110d2b)
         val data = entries
         if (data == null) {
             label(canvas, AppText.get(R.string.wheel_busy), width / 2f, height / 2f, width * .9f, 16f, Color.WHITE)
@@ -144,125 +166,127 @@ internal class WheelView(context: Context, private val button: View) : View(cont
         val g = m.layout
         if (!g.usable) {
             label(canvas, AppText.get(R.string.wheel_open_list), width / 2f, height / 2f, width * .96f, 14f, Color.WHITE)
-            result = rootList
             return
         }
-        val offset = (settling + m.drag).coerceIn(-1f, 1f)
-        drawn = if (offset == 0f) m.choice() else null
-        result = drawn
+        val offset = m.drag + settling
+        drawn = if (offset == 0f) m.center else null
         canvas.withTranslation(g.x, g.y) {
-            scale(g.side.toFloat(), 1f)
-            drawRings(this, m)
-            if (offset != 0f) {
-                // Clip both pages to the same fan, including the short final page with wider sectors.
-                path.rewind()
-                path.moveTo(0f, 0f)
-                oval.set(-g.outer, -g.outer, g.outer, g.outer)
-                path.arcTo(oval, g.start * 180f / PI.toFloat(), g.span * 180f / PI.toFloat())
-                path.close()
-                clipPath(path)
-                val direction = sign(offset).toInt()
-                drawPage(this, m, (m.page + direction + m.pageCount) % m.pageCount, offset - direction)
+            scale(g.side.toFloat(), g.down.toFloat())
+            for (i in sectors.indices) {
+                val relative = (i - 1) * g.side * g.down
+                if (relative != 0 && m.item(relative) == null) continue
+                fill.color = if (i == 1) cream else 0xb4322b50.toInt()
+                if (i == 1) fill.shader = glow
+                fill.pathEffect = corners
+                drawPath(sectors[i], fill)
+                fill.shader = null
+                fill.pathEffect = null
+                line.color = if (i == 1) 0xffffeddc.toInt() else 0x80fff4f7.toInt()
+                line.strokeWidth = scale
+                line.pathEffect = corners
+                drawPath(sectors[i], line)
+                line.pathEffect = null
             }
-            drawPage(this, m, m.page, offset)
+            if (m.center?.folder == true) withRotation(45f) {
+                translate(g.outer - 17 * scale, 0f)
+                line.strokeWidth = 2 * scale
+                line.color = ink
+                drawLine(-4 * scale, -5 * scale, 0f, 0f, line)
+                drawLine(-4 * scale, 5 * scale, 0f, 0f, line)
+            }
         }
-        if (m.pageCount > 1) {
-            val angle = g.start + g.span / 2
-            val room = min(62 * scale, m.trackRadius * g.span - 39 * scale)
-            if (room > 16 * scale) label(canvas, "${m.page + 1}/${m.pageCount}",
-                g.x + g.side * cos(angle) * m.trackRadius, g.y + sin(angle) * m.trackRadius,
-                room, min(12f, (m.trackEnd - m.trackStart) * .63f / font), Color.WHITE)
+        // Interpolate between adjacent centers; keep glyphs upright on all four corners.
+        for (relative in -1..1) {
+            val row = m.item(relative)
+            if (row == null && relative != 0) continue
+            drawRow(canvas, m, relative - offset, row)
         }
         drawCaption(canvas, m)
-        fill.color = cream
-        canvas.drawCircle(g.x, g.y, g.inner - 6 * scale, fill)
-        val size = 6 * scale
+        fill.color = 0xffffc69d.toInt()
+        canvas.drawCircle(g.x, g.y, g.hub, fill)
         line.color = ink
-        canvas.drawLine(g.x - size, g.y - size, g.x + size, g.y + size, line)
-        canvas.drawLine(g.x - size, g.y + size, g.x + size, g.y - size, line)
-    }
-
-    private fun band(canvas: Canvas, lo: Float, hi: Float, a: Float, sweep: Float, color: Int) {
-        val start = Math.toDegrees(a.toDouble()).toFloat()
-        val degrees = Math.toDegrees(sweep.toDouble()).toFloat()
-        path.rewind()
-        oval.set(-hi, -hi, hi, hi)
-        path.arcTo(oval, start, degrees)
-        oval.set(-lo, -lo, lo, lo)
-        path.arcTo(oval, start + degrees, -degrees)
-        path.close()
-        fill.color = color
-        canvas.drawPath(path, fill)
-    }
-
-    private fun arrow(canvas: Canvas, angle: Float, radius: Float, direction: Float) {
-        canvas.withRotation(Math.toDegrees(angle.toDouble()).toFloat()) {
-            translate(radius, 0f)
-            rotate(direction)
-            path.rewind()
-            path.moveTo(-2 * scale, -5 * scale)
-            path.lineTo(2 * scale, 0f)
-            path.lineTo(-2 * scale, 5 * scale)
-            drawPath(path, line)
-        }
-    }
-
-    private fun drawRings(canvas: Canvas, m: WheelMenu) {
-        val g = m.layout
-        if (!m.atRoot) {
-            band(canvas, g.inner, g.back, g.start, g.span, teal)
-            line.color = cream
-            val marks = min(g.pageSize, m.rows.size) + 1
-            repeat(marks) { arrow(canvas, g.start + g.span * (it + .5f) / marks, (g.inner + g.back) / 2, 180f) }
-        }
-        if (m.pageCount <= 1) return
-        val radius = m.trackRadius
-        band(canvas, m.trackStart + 1.5f * scale, m.trackEnd, g.start, g.span,
-            if (m.onTrack) 0xff1479bb.toInt() else blue)
-        line.color = Color.WHITE
-        for (end in 0..1) {
-            val direction = if (end == 0) -1 else 1
-            val a = g.start + g.span * end - direction * 10 * scale / radius
-            arrow(canvas, a, radius, direction * 90f)
-        }
-        if (m.drag != 0f) {
-            val length = m.drag * g.span * g.side
-            band(canvas, m.trackEnd - 3 * scale, m.trackEnd,
-                g.start + g.span / 2 + min(length, 0f), abs(length), 0xff91e7ff.toInt())
-        }
-    }
-
-    private fun drawPage(canvas: Canvas, m: WheelMenu, page: Int, position: Float) {
-        val g = m.layout
-        val slots = m.slotsOn(page)
-        val step = g.span / slots
-        val start = g.start + position * g.span * g.side
-        val offset = page * g.pageSize
-        val lo = (if (m.pageCount > 1) m.trackEnd else m.trackStart) + 1.5f * scale
-        val textStart = max(g.back, lo)
-        val middle = (g.enter + textStart) / 2
-        val cell = min((g.enter - textStart) * .86f, 2 * middle * sin(step / 2) * .82f)
-        for (i in 0 until slots) {
-            val angle = start + step * (i + .5f)
-            val a = angle - step / 2 + .014f
-            val sweep = step - .028f
-            val active = position == 0f && page == m.page && i == m.selected
-            val row = if (i == slots - 1) null else m.rows[offset + i]
-            band(canvas, lo, g.outer, a, sweep, if (active) orange else cream)
-            if (row?.folder ?: (m.pageCount > 1)) {
-                band(canvas, g.enter, g.outer, a, sweep, if (active) 0xff91310f.toInt() else 0xffffdfb9.toInt())
-                line.color = if (active) cream else orange
-                arrow(canvas, angle, (g.outer + g.enter) / 2, 0f)
+        line.strokeWidth = 2.4f * scale
+        canvas.withTranslation(g.x, g.y) {
+            val s = 7 * scale
+            if (m.atRoot) {
+                drawLine(-s, -s, s, s, line)
+                drawLine(s, -s, -s, s, line)
+            } else {
+                drawLine(-s, -2 * scale, s, -2 * scale, line)
+                drawLine(s, -2 * scale, s, s, line)
+                drawLine(-s, -2 * scale, -2 * scale, -s, line)
+                drawLine(-s, -2 * scale, -2 * scale, 3 * scale, line)
             }
-            // Undo only the mirror for type. The text follows its sector but stays upright.
-            canvas.withScale(g.side.toFloat(), 1f) {
-                val x = g.side * cos(angle) * middle
-                val y = sin(angle) * middle
-                val color = if (active) Color.WHITE else ink
-                val heading = if (row == null) "☰" else (offset + i + 1).toString()
-                val title = row?.name?.replace('\n', ' ') ?: AppText.get(R.string.wheel_list)
-                label(this, heading, x, y - 9 * scale, cell, 11f, color)
-                label(this, title, x, y + 8 * scale, cell, 12f, color)
+        }
+    }
+
+    private fun drawRow(canvas: Canvas, m: WheelMenu, delta: Float, row: WheelEntry?) {
+        val g = m.layout
+        val depth = abs(delta)
+        if (depth >= 1.32f) return
+        val strength = (1 - depth).coerceAtLeast(0f)
+        val fade = ((1.32f - depth) / .32f).coerceIn(0f, 1f)
+        val angle = g.angle(delta)
+        val radius = g.middle + (g.outer * .76f - g.middle) * (1 - strength)
+        val x = g.pointX(angle, radius)
+        val y = g.pointY(angle, radius)
+        val color = if (depth < .66f) ink else cream
+        val alpha = ((.79f + .21f * strength) * fade * 255).roundToInt()
+        val tint = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
+        val factor = min(1f, g.outer / (239 * scale))
+        val unit = factor * scale
+        val room = min((g.outer - g.inner) * .72f, (56 + 42 * strength) * unit)
+        drawIcon(canvas, row, x, y - (10 + 12 * strength) * unit, (19 + 7 * strength) * unit, tint)
+        label(canvas, row?.name ?: AppText.get(R.string.wheel_empty), x, y + (12 - 5 * strength) * unit,
+            room, (13 + 4 * strength) * factor, tint)
+        if (strength > .6f && row != null) {
+            val detail = if (row.folder) AppText.get(R.string.wheel_count, m.childCount) else row.actionType.label()
+            label(canvas, detail, x, y + 29 * unit, room * .82f, 11 * factor,
+                Color.argb((165 * strength).toInt(), 50, 32, 54))
+        }
+    }
+
+    private fun drawIcon(canvas: Canvas, row: WheelEntry?, x: Float, y: Float, size: Float, tint: Int) {
+        line.color = tint
+        line.strokeWidth = 1.8f
+        canvas.withTranslation(x - size / 2, y - size / 2) {
+            scale(size / 24, size / 24)
+            when {
+                row == null || row.folder -> {
+                    icon.rewind()
+                    icon.moveTo(2f, 8f)
+                    icon.quadTo(2f, 4f, 5f, 4f)
+                    icon.lineTo(9f, 4f)
+                    icon.lineTo(12f, 7f)
+                    icon.lineTo(19f, 7f)
+                    icon.quadTo(22f, 7f, 22f, 10f)
+                    icon.lineTo(22f, 17f)
+                    icon.quadTo(22f, 20f, 19f, 20f)
+                    icon.lineTo(5f, 20f)
+                    icon.quadTo(2f, 20f, 2f, 17f)
+                    icon.close()
+                    drawPath(icon, line)
+                    drawLine(2f, 10f, 22f, 10f, line)
+                }
+                row.actionType == ActionType.OPEN_BILIBILI -> {
+                    drawRoundRect(2f, 5f, 22f, 19f, 3f, 3f, line)
+                    icon.rewind()
+                    icon.moveTo(10f, 9f)
+                    icon.lineTo(15f, 12f)
+                    icon.lineTo(10f, 15f)
+                    icon.close()
+                    drawPath(icon, line)
+                }
+                row.actionType == ActionType.OPEN_WEBVIEW -> {
+                    drawCircle(12f, 12f, 9f, line)
+                    drawOval(8f, 3f, 16f, 21f, line)
+                    drawLine(3f, 12f, 21f, 12f, line)
+                }
+                else -> {
+                    drawRoundRect(4f, 3f, 20f, 21f, 3f, 3f, line)
+                    drawLine(8f, 9f, 16f, 9f, line)
+                    drawLine(8f, 14f, 14f, 14f, line)
+                }
             }
         }
     }
@@ -270,50 +294,34 @@ internal class WheelView(context: Context, private val button: View) : View(cont
     private fun label(canvas: Canvas, value: String, x: Float, y: Float, width: Float, size: Float, color: Int) {
         text.color = color
         text.textSize = size * font
-        val short = TextUtils.ellipsize(value, text, width, TextUtils.TruncateAt.MIDDLE).toString()
+        val short = TextUtils.ellipsize(value.replace('\n', ' '), text, width, TextUtils.TruncateAt.MIDDLE).toString()
         canvas.drawText(short, x, y - (text.ascent() + text.descent()) / 2, text)
     }
 
     private fun drawCaption(canvas: Canvas, m: WheelMenu) {
         val g = m.layout
-        val boxWidth = if (g.captionBeside) min(370 * scale, max(g.x, width - g.x) - g.outer - 20 * scale)
-            else min(440 * scale, width - 20 * scale)
-        val x = if (!g.captionBeside) width / 2f else if (g.side > 0) width - boxWidth / 2 - 10 * scale
-            else boxWidth / 2 + 10 * scale
-        val y = if (g.captionBeside) height / 2f else if (g.y >= height / 2f) 57 * scale else height - 57 * scale
-        fill.color = 0xf21b3430.toInt()
-        canvas.drawRoundRect(x - boxWidth / 2, y - 49 * scale, x + boxWidth / 2, y + 49 * scale,
+        val x = g.captionX
+        val y = g.captionY
+        val room = g.captionWidth - 22 * scale
+        fill.color = 0xed27223e.toInt()
+        canvas.drawRoundRect(x - g.captionWidth / 2, y - 48 * scale, x + g.captionWidth / 2, y + 48 * scale,
             18 * scale, 18 * scale, fill)
-        val room = boxWidth - 18 * scale
         val parent = m.folder?.name ?: AppText.get(R.string.home)
-        val row = m.item(m.selected)
-        val status = AppText.get(R.string.wheel_status, parent.replace('\n', ' '), m.page + 1, m.pageCount, m.rows.size)
-        label(canvas, status, x, y - 34 * scale, room, 12f, 0xffb4dacf.toInt())
-        val title = row?.name ?: when {
-            m.rows.isEmpty() -> AppText.get(R.string.wheel_empty)
-            m.onList -> AppText.get(R.string.wheel_list)
-            m.onTrack || (m.atRoot && m.pageCount > 1) -> {
-                if (m.slots == 2) AppText.get(R.string.wheel_page_single, m.offset + 1)
-                else AppText.get(R.string.wheel_page_range, m.offset + 1, m.offset + m.slots - 1)
-            }
-            else -> parent
-        }
+        val status = AppText.get(R.string.wheel_status, parent, if (m.rows.isEmpty()) 0 else m.index + 1, m.rows.size)
+        label(canvas, status, x, y - 33 * scale, room, 12f, 0xffedd9ff.toInt())
+        val row = m.center
         text.textSize = 16 * font
-        val preview = wheelTitle(title, text, room)
+        val preview = wheelTitle(row?.name ?: AppText.get(R.string.wheel_empty), text, room)
+        clipped = preview.clipped
         label(canvas, preview.first, x, if (preview.second.isEmpty()) y else y - 11 * scale, room, 16f, cream)
         if (preview.second.isNotEmpty()) label(canvas, preview.second, x, y + 11 * scale, room, 16f, cream)
         val hint = when {
-            row != null && preview.clipped -> {
-                result = WheelChoice.ListFolder(row.parentId, row.id)
-                AppText.get(R.string.wheel_title_long)
-            }
-            row?.folder == true -> AppText.get(R.string.wheel_folder_hint)
-            row != null -> AppText.get(R.string.wheel_action, m.offset + m.selected + 1, row.actionType.label())
-            m.onList && m.pageCount == 1 -> AppText.get(R.string.wheel_list_hint)
-            m.onList -> AppText.get(if (m.page + 1 == m.pageCount) R.string.wheel_wrap_hint else R.string.wheel_next_hint)
-            m.pageCount > 1 -> AppText.get(R.string.wheel_rotate_hint)
-            else -> AppText.get(if (m.atRoot) R.string.wheel_root_hint else R.string.wheel_sub_hint)
+            row != null && clipped && !row.folder -> R.string.wheel_title_long
+            !m.atRoot -> R.string.wheel_sub_hint
+            row == null -> R.string.wheel_list_hint
+            g.side < 0 -> R.string.wheel_root_hint
+            else -> R.string.wheel_left_hint
         }
-        label(canvas, hint, x, y + 34 * scale, room, 12f, 0xffffd5a7.toInt())
+        label(canvas, AppText.get(hint), x, y + 33 * scale, room, 12f, 0xffffd5a7.toInt())
     }
 }

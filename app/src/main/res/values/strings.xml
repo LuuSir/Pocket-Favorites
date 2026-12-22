@@ -2,7 +2,7 @@
     <string name="more">More</string>
     <string name="about">"About"</string>
     <string name="about_description">"Save and organize favorites locally.\n\nAll content stays on this device. Imports append to Home without overwriting existing items.\n\nCopy and open launches the selected app. Clipboard recognition depends on that app."</string>
-    <string name="about_title">"%1$s 1.0.5"</string>
+    <string name="about_title">"%1$s 1.0.6"</string>
     <string name="action_copy">"Copy text"</string>
     <string name="action_copy_launch">"Copy and open app"</string>
     <string name="action_failed">"%1$sAction failed: %2$s"</string>
@@ -297,20 +297,15 @@
     <string name="zoom_out">"Zoom out"</string>
     <string name="zoom_value">"Zoom %1$s"</string>
     <string name="wheel_toggle">"Hold to open the wheel"</string>
-    <string name="wheel_help">"Drag immediately to move. Hold and slide along the arc. Push out on a folder to enter, pull in to the green ring to go back. Release to choose or release at the center to cancel."</string>
-    <string name="wheel_pages">"Up to 4 favorites per page. Slide clockwise along the blue arc for the next page or counterclockwise for the previous one. Pages wrap. Slide out to select, release on the arc to cancel or release on List to search."</string>
-    <string name="wheel_status">"%1$s  ·  Page %2$d/%3$d  ·  %4$d total"</string>
+    <string name="wheel_help">"Drag to move. Hold to open the wheel, then lift to keep browsing. Tap the center item to choose, push out to enter a folder, pull in to go back or tap outside to close."</string>
+    <string name="wheel_pages">"The middle 45° of the quarter circle highlights the current favorite. Swipe counterclockwise for the next item or clockwise for the previous one. The order wraps. Tap a side preview to center it or the title panel to search."</string>
+    <string name="wheel_status">"%1$s  ·  %2$d/%3$d  ·  List"</string>
+    <string name="wheel_count">"%1$d"</string>
+    <string name="wheel_left_hint">"Up for next · Down for previous · Tap title for list"</string>
     <string name="wheel_empty">"This folder is empty"</string>
-    <string name="wheel_list">"List"</string>
-    <string name="wheel_rotate_hint">"Blue arc · Clockwise next, counterclockwise back"</string>
-    <string name="wheel_page_single">"Item %1$d"</string>
-    <string name="wheel_page_range">"Items %1$d–%2$d"</string>
-    <string name="wheel_next_hint">"Push for next page or release for the list"</string>
-    <string name="wheel_wrap_hint">"Push for page one or release for the list"</string>
-    <string name="wheel_folder_hint">"Push to enter or release for the folder list"</string>
-    <string name="wheel_list_hint">"Release to see full names and search this folder"</string>
-    <string name="wheel_root_hint">"Slide along the arc. Release at the center to cancel"</string>
-    <string name="wheel_sub_hint">"Pull to the green ring to go back or center to cancel"</string>
+    <string name="wheel_list_hint">"Tap title for list · Tap outside to close"</string>
+    <string name="wheel_root_hint">"Down for next · Up for previous · Tap title for list"</string>
+    <string name="wheel_sub_hint">"Pull in to go back · Tap outside to close"</string>
     <string name="wheel_search">"Search names in this folder"</string>
     <string name="wheel_no_match">"No matches in this folder"</string>
     <string name="wheel_changed">"Favorite changed. Please select it again."</string>
@@ -318,5 +313,5 @@
     <string name="wheel_busy">"Loading favorites…"</string>
     <string name="wheel_open_list">"Limited space. Release to open the list"</string>
     <string name="wheel_button">"Tap to collect. Hold to browse favorites"</string>
-    <string name="wheel_title_long">"Release for full names, then tap to choose"</string>
+    <string name="wheel_title_long">"Check the full title in the list before opening"</string>
 </resources>

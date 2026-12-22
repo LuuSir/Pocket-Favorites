@@ -2,7 +2,7 @@
     <string name="more">更多</string>
     <string name="about">"关于"</string>
     <string name="about_description">"本地树状快捷资源管理器\n\n所有资源保存在设备上。导入会追加到首页，不覆盖已有内容。\n\n复制后将打开指定应用；目标应用是否识别剪贴板由该应用决定。"</string>
-    <string name="about_title">"%1$s 1.0.5"</string>
+    <string name="about_title">"%1$s 1.0.6"</string>
     <string name="action_copy">"复制文字"</string>
     <string name="action_copy_launch">"复制并打开 App"</string>
     <string name="action_failed">"%1$s动作执行失败：%2$s"</string>
@@ -290,20 +290,15 @@
     <string name="zoom_out">"缩小"</string>
     <string name="zoom_value">"缩放 %1$s"</string>
     <string name="wheel_toggle">"长按打开轮盘"</string>
-    <string name="wheel_help">"直接拖动可移位。长按后沿弧滑选，外推文件夹进入，收至绿色内圈返回。松手执行，滑回球心松手取消。"</string>
-    <string name="wheel_pages">"每页最多 4 项。沿蓝弧顺时针滑到下一页，逆时针滑回上一页，首尾循环。向外滑到扇区选中收藏，在蓝弧松手取消。在「列表」上松手可搜索本目录。"</string>
-    <string name="wheel_status">"%1$s  ·  %2$d/%3$d 页  ·  %4$d 项"</string>
+    <string name="wheel_help">"直接拖动移位。长按展开轮盘，松手可继续浏览。轻点中间项选择，或向外推进入文件夹。往球心滑返回，点空白处收起。"</string>
+    <string name="wheel_pages">"三个扇区共占四分之一圆，中间 45° 高亮。逆时针滑到后一项，顺时针滑回前一项，首尾循环。也可点两侧换项，点标题栏搜索本目录。"</string>
+    <string name="wheel_status">"%1$s  ·  %2$d/%3$d  ·  列表"</string>
+    <string name="wheel_count">"%1$d 项"</string>
+    <string name="wheel_left_hint">"上滑后一项 · 下滑前一项 · 点标题看列表"</string>
     <string name="wheel_empty">"这里还没有收藏"</string>
-    <string name="wheel_list">"列表"</string>
-    <string name="wheel_rotate_hint">"沿蓝弧滑动，顺时针下一页，逆时针上一页"</string>
-    <string name="wheel_page_single">"第 %1$d 项"</string>
-    <string name="wheel_page_range">"第 %1$d–%2$d 项"</string>
-    <string name="wheel_next_hint">"外推下一页，松手打开列表"</string>
-    <string name="wheel_wrap_hint">"外推回到第一页，松手打开列表"</string>
-    <string name="wheel_folder_hint">"外推进入，松手查看文件夹"</string>
-    <string name="wheel_list_hint">"松手查看全名，搜索本目录"</string>
-    <string name="wheel_root_hint">"沿弧滑选，滑回球心松手取消"</string>
-    <string name="wheel_sub_hint">"收至绿圈返回，回到球心松手取消"</string>
+    <string name="wheel_list_hint">"点标题看列表 · 点空白收起"</string>
+    <string name="wheel_root_hint">"下滑后一项 · 上滑前一项 · 点标题看列表"</string>
+    <string name="wheel_sub_hint">"往球心滑返回 · 点空白收起"</string>
     <string name="wheel_search">"搜索当前目录的名称"</string>
     <string name="wheel_no_match">"本目录没有匹配项"</string>
     <string name="wheel_changed">"收藏已变动，请重新选择"</string>
@@ -311,5 +306,5 @@
     <string name="wheel_busy">"正在加载收藏…"</string>
     <string name="wheel_open_list">"屏幕空间不足，松手查看列表"</string>
     <string name="wheel_button">"轻点收集，长按浏览收藏"</string>
-    <string name="wheel_title_long">"松手查看完整名称后再选择"</string>
+    <string name="wheel_title_long">"选择后在列表中核对完整名称"</string>
 </resources>
